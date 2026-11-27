@@ -2834,17 +2834,9 @@
 
   <!-- ══ PAGE: INVESTMENTS ══════════════════════════════════ -->
   <div class="page" id="page-investments">
-    <div class="section" id="invest-panel">
-      <div class="section-header">
-        <div class="section-title">
-          <div class="section-dot" style="background: var(--invest-green)"></div>
-          Investments
-        </div>
-        <div class="section-total" style="color: var(--invest-green)" id="invest-total">$0</div>
-      </div>
-      <div id="invest-body"></div>
-      <button class="add-btn" onclick="addInvestment()">+ Add investment</button>
-    </div>
+    <div id="invest-overview"></div>
+    <div id="invest-body"></div>
+    <button class="add-btn" style="margin-top:16px;border-radius:12px;border:1px dashed var(--border)" onclick="addInvestment()">+ Add investment</button>
 
     <div class="section" id="invest-trend-panel" style="margin-top:16px">
       <div class="section-header" style="cursor:pointer" onclick="toggleInvestTotalTrend()">
@@ -6878,60 +6870,75 @@ function investGreen() {
   return getComputedStyle(document.body).getPropertyValue('--invest-green').trim() || '#a8f0cf';
 }
 
+// An investment can be closed (e.g. moved into another account). It still
+// counts in every month up to and including closedYr/closedMo; after that it
+// disappears, while the earlier months keep their values.
+function investOpenIn(i, yr, mo) {
+  const b = investments[i];
+  return !b || b.closedYr === undefined || monthVal(yr, mo) <= monthVal(b.closedYr, b.closedMo);
+}
+function investTotalFor(yr, mo) {
+  const d = getInvestsForMonth(yr, mo);
+  return Array.isArray(d) ? d.reduce((s, inv, i) => s + (investOpenIn(i, yr, mo) ? (parseFloat(inv.value) || 0) : 0), 0) : 0;
+}
+
 function renderInvestments() {
   const body = document.getElementById('invest-body');
+  const ov = document.getElementById('invest-overview');
+  if (!body) return;
   const yr = calYear, mo = calMonth;
-  const monthName = MONTHS[mo] + ' ' + yr;
   const monthData = getInvestsForMonth(yr, mo);
-  const isSnapshot = !!monthlyInvests[monthKey(yr, mo)];
-
-  const total = monthData.reduce((s, i) => s + i.value, 0);
-  document.getElementById('invest-total').textContent = fmt(total);
+  const prevMo = mo === 0 ? 11 : mo - 1, prevYr = mo === 0 ? yr - 1 : yr;
+  const prevMonthData = getInvestsForMonth(prevYr, prevMo);
+  const open = monthData.map((inv, i) => ({ inv, i })).filter(x => investOpenIn(x.i, yr, mo));
+  const total = open.reduce((t, x) => t + (parseFloat(x.inv.value) || 0), 0);
   if (typeof updateInvestTotal3mo === 'function') updateInvestTotal3mo();
 
-  // Month header
-  const header = `<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 20px 6px;background:var(--surface2);border-bottom:1px solid var(--border)">
-    <span style="font-family:var(--font-mono, monospace);font-size:0.7143em;color:var(--muted);text-transform:uppercase;letter-spacing:.08em">${monthName}${isSnapshot ? '' : ' — default'}</span>
-  </div>`;
+  const chg = (d) => d === 0 ? '<span style="color:var(--muted)">no change</span>'
+    : '<span style="color:' + (d > 0 ? 'var(--income-green)' : 'var(--expense-red)') + '">' + (d > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(d)) + '</span>';
 
-  // Get previous month's data for comparison
-  const prevMo = mo === 0 ? 11 : mo - 1;
-  const prevYr = mo === 0 ? yr - 1 : yr;
-  const prevMonthData = getInvestsForMonth(prevYr, prevMo);
+  // ── Summary
+  if (ov) {
+    if (!open.length) ov.innerHTML = '';
+    else {
+      const prevTotal = investTotalFor(prevYr, prevMo);
+      let pm = mo - 3, py = yr; while (pm < 0) { pm += 12; py--; }
+      const d1 = total - prevTotal, d3 = total - investTotalFor(py, pm);
+      const label = t => '<div class="label">' + t + '</div>';
+      const big = (d) => '<div class="value" style="color:' + (d > 0 ? 'var(--income-green)' : d < 0 ? 'var(--expense-red)' : 'var(--text)') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d)) + '</div>';
+      ov.innerHTML = '<div class="bank-hero">' +
+        '<div class="stat-card bank-hero-main">' + label('Portfolio · ' + MONTHS[mo] + ' ' + yr) +
+          '<div class="value" style="color:var(--invest-green)">' + fmt(total) + '</div>' +
+          '<div class="sub">' + open.length + ' account' + (open.length === 1 ? '' : 's') + '</div></div>' +
+        '<div class="stat-card">' + label('Since ' + MONTHS[prevMo]) + big(d1) + '</div>' +
+        '<div class="stat-card">' + label('Past 3 months') + big(d3) + '</div>' +
+      '</div>';
+    }
+  }
 
-  body.innerHTML = header + monthData.map((inv, i) => {
-    const pct = total > 0 ? Math.round((inv.value / total) * 100) : 0;
-    const prevValue = prevMonthData[i] ? prevMonthData[i].value : null;
-    const diff = prevValue !== null ? inv.value - prevValue : 0;
-    // Investments: up is good (green ▲), down is bad (red ▼)
-    const diffStr = prevValue !== null && diff !== 0
-      ? (diff > 0 ? ' <span style="font-size:0.7143em;color:var(--income-green)">▲ ' + fmt(diff) + '</span>'
-                  : ' <span style="font-size:0.7143em;color:var(--expense-red)">▼ ' + fmt(Math.abs(diff)) + '</span>')
-      : '';
-    return `
-    <div class="invest-item">
-      <div style="display:flex;align-items:center;gap:10px;flex:1;cursor:pointer;-webkit-tap-highlight-color:transparent" onclick="openInvestTrend(${i})" ontouchend="event.preventDefault();openInvestTrend(${i})" title="View trend">
-        ${inv.logo ? `<img src="${inv.logo}" style="width:30px;height:30px;border-radius:6px;object-fit:contain;background:#fff;flex-shrink:0">` : `<div style="width:30px;height:30px;border-radius:6px;background:var(--surface2);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-size:0.7em;color:var(--muted)">${escHtml((inv.name||'?').charAt(0).toUpperCase())}</div>`}
-        <div style="flex:1;min-width:0">
-          <div style="font-size:0.9286em;font-weight:500;margin-bottom:6px">${inv.name}</div>
-          <div class="progress-track" style="width:120px">
-            <div class="progress-fill green" style="width:${pct}%"></div>
-          </div>
-        </div>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px">
-        <div class="invest-value">${fmt(inv.value)}${diffStr}</div>
-        <div class="item-actions" style="opacity:1">
-          <button class="icon-btn" onclick="editInvestment(${i})" title="Edit">
-            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2l3 3-9 9H2v-3L11 2z"/></svg>
-          </button>
-          <button class="icon-btn delete" onclick="confirmDeleteInvestment(${i})" title="Delete">
-            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h12M5 4V2h6v2M6 7v5M10 7v5M3 4l1 10h8l1-10"/></svg>
-          </button>
-        </div>
-      </div>
-    </div>
-  `}).join('');
+  // ── Tiles
+  if (!open.length) {
+    body.innerHTML = '<div class="stat-card" style="margin-top:18px;text-align:center;color:var(--muted);font-size:0.9em;padding:28px">No investments' + (monthData.length ? ' open in ' + MONTHS[mo] + ' ' + yr : ' yet') + '. Add one below.</div>';
+    return;
+  }
+  const cols = open.length <= 4 ? open.length : 3;
+  body.innerHTML = '<div class="bank-group-label" style="margin-top:18px">Accounts</div>' +
+    '<div class="bank-tile-grid" style="grid-template-columns:repeat(' + cols + ',1fr)">' +
+    open.map(({ inv, i }) => {
+      const prev = prevMonthData[i] && investOpenIn(i, prevYr, prevMo) ? parseFloat(prevMonthData[i].value) || 0 : null;
+      const logo = inv.logo || (investments[i] && investments[i].logo);
+      const icon = logo
+        ? '<img src="' + logo + '" style="width:36px;height:36px;border-radius:7px;object-fit:contain;background:#fff">'
+        : '<div style="width:36px;height:36px;border-radius:7px;background:var(--surface2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-size:0.85em;color:var(--muted)">' + escHtml((inv.name || '?').charAt(0).toUpperCase()) + '</div>';
+      const closing = investments[i] && investments[i].closedYr === yr && investments[i].closedMo === mo;
+      return '<div class="stat-card bank-tile" onclick="openInvestTrend(' + i + ')" style="cursor:pointer;padding:18px 14px 14px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px">' +
+        icon +
+        '<div style="font-size:0.78em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">' + escHtml(inv.name) + '</div>' +
+        '<div class="value" style="font-size:clamp(1.1em,4vw,1.5em);color:var(--invest-green)">' + fmt(parseFloat(inv.value) || 0) + '</div>' +
+        '<div style="font-family:var(--font-mono);font-size:0.65em">' +
+          (closing ? '<span style="color:var(--muted)">closes after ' + MONTHS[mo] + '</span>' : (prev !== null ? chg((parseFloat(inv.value) || 0) - prev) : '&nbsp;')) +
+        '</div></div>';
+    }).join('') + '</div>';
 }
 
 function clearMonthInvests() {
@@ -7452,8 +7459,7 @@ function computeNetWorth(yr, mo) {
   // Bank accounts
   getBankAccountsForMonth(yr, mo).forEach(a => { assets += (a.balance || 0); });
   // Investments
-  const invs = getInvestsForMonth(yr, mo);
-  (Array.isArray(invs) ? invs : []).forEach(i => { assets += (parseFloat(i.value) || 0); });
+  assets += investTotalFor(yr, mo);
   // Debts
   getDebtsForMonth(yr, mo).forEach(dbt => { liabilities += (parseFloat(dbt.balance) || 0); });
   // Mortgage
@@ -9609,7 +9615,10 @@ function editInvestment(i) {
   investEditIdx = i;
   const monthData = getInvestsForMonth(calYear, calMonth);
   const inv = monthData[i] || investments[i];
-  document.getElementById('invest-modal-title').textContent = 'Edit Investment — ' + MONTHS[calMonth] + ' ' + calYear;
+  document.getElementById('invest-modal-title').textContent = 'Edit Investment';
+  document.getElementById('invest-modal-value-label').textContent = 'Value — ' + MONTHS[calMonth] + ' ' + calYear;
+  document.getElementById('invest-modal-manage').style.display = '';
+  renderInvestCloseArea(false);
   document.getElementById('invest-modal-name').value = inv.name;
   document.getElementById('invest-modal-value').value = inv.value;
   investModalLogoData = inv.logo || (investments[i] && investments[i].logo) || null;
@@ -9621,6 +9630,8 @@ function editInvestment(i) {
 function addInvestment() {
   investEditIdx = null;
   document.getElementById('invest-modal-title').textContent = 'Add Investment';
+  document.getElementById('invest-modal-value-label').textContent = 'Value — ' + MONTHS[calMonth] + ' ' + calYear;
+  document.getElementById('invest-modal-manage').style.display = 'none';
   document.getElementById('invest-modal-name').value = '';
   document.getElementById('invest-modal-value').value = '';
   investModalLogoData = null;
@@ -9659,6 +9670,61 @@ function saveInvestModal() {
   }
   document.getElementById('invest-modal').classList.remove('open');
   renderInvestments();
+}
+
+// Close / reopen an investment without losing its earlier months
+function renderInvestCloseArea(picking) {
+  const el = document.getElementById('invest-close-area');
+  const b = investments[investEditIdx];
+  if (!el || !b) return;
+  const btn = 'width:100%;padding:10px;margin-bottom:6px;background:transparent;border:1px solid var(--border);color:var(--text);border-radius:8px;font-family:var(--font-sans);font-size:0.9286em;cursor:pointer';
+  if (b.closedYr !== undefined) {
+    el.innerHTML = '<div style="font-size:0.8em;color:var(--muted);margin-bottom:8px">Closed after ' + MONTHS[b.closedMo] + ' ' + b.closedYr + '. Earlier months keep their values.</div>' +
+      '<button style="' + btn + ';margin-bottom:12px" onclick="reopenInvestment()">Reopen account</button>';
+    return;
+  }
+  if (!picking) {
+    el.innerHTML = '<button style="' + btn + ';margin-bottom:12px" onclick="renderInvestCloseArea(true)">Close account</button>';
+    return;
+  }
+  // Offer the last 13 months up to the month being viewed (default: previous month)
+  let opts = '';
+  for (let k = 0; k <= 12; k++) {
+    let m = calMonth - k, y = calYear; while (m < 0) { m += 12; y--; }
+    opts += '<option value="' + y + '-' + m + '"' + (k === 1 ? ' selected' : '') + '>' + MONTHS[m] + ' ' + y + '</option>';
+  }
+  el.innerHTML = '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:0.85em">Last month it held money</span>' +
+    '<button onclick="renderInvestCloseArea(false)" aria-label="Cancel" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:1.3em;line-height:1;padding:0 2px">&times;</button></div>' +
+    '<select id="invest-close-month" class="tf-sel">' + opts + '</select>' +
+    '<div style="font-size:0.75em;color:var(--muted);margin:8px 0 10px;line-height:1.45">It stops showing (and counting in totals) the month after. That month and every month before it stay as they are.</div>' +
+    '<button class="btn-primary" style="width:100%" onclick="closeInvestment()">Close account</button></div>';
+}
+function _afterInvestChange() {
+  document.getElementById('invest-modal').classList.remove('open');
+  renderInvestments();
+  if (typeof updateNavBadges === 'function') updateNavBadges();
+  if (typeof updateSummary === 'function') updateSummary();
+}
+function closeInvestment() {
+  const b = investments[investEditIdx], sel = document.getElementById('invest-close-month');
+  if (!b || !sel) return;
+  const [y, m] = sel.value.split('-').map(Number);
+  pushUndo();
+  b.closedYr = y; b.closedMo = m;
+  _afterInvestChange();
+}
+function reopenInvestment() {
+  const b = investments[investEditIdx];
+  if (!b) return;
+  pushUndo();
+  delete b.closedYr; delete b.closedMo;
+  _afterInvestChange();
+}
+function investDeleteFromModal() {
+  const i = investEditIdx;
+  document.getElementById('invest-modal').classList.remove('open');
+  confirmDeleteInvestment(i);
 }
 
 function closeInvestModal(e) {
@@ -9728,8 +9794,7 @@ function renderInvestTotalTrend() {
   for (let offset = investTotalPeriod - 1; offset >= 0; offset--) {
     let mo = calMonth - offset, yr = calYear;
     while (mo < 0) { mo += 12; yr--; }
-    const data = getInvestsForMonth(yr, mo);
-    const total = Array.isArray(data) ? data.reduce((s, inv) => s + (parseFloat(inv.value) || 0), 0) : 0;
+    const total = investTotalFor(yr, mo);
     points.push({ yr, mo, value: total, label: MONTHS[mo].slice(0, 3) + ' ' + String(yr).slice(2) });
   }
 
@@ -9795,10 +9860,7 @@ function renderInvestTotalTrend() {
 function updateInvestTotal3mo() {
   const el = document.getElementById('invest-total-3mo');
   if (!el) return;
-  const totalFor = (yr, mo) => {
-    const data = getInvestsForMonth(yr, mo);
-    return Array.isArray(data) ? data.reduce((s, inv) => s + (parseFloat(inv.value) || 0), 0) : 0;
-  };
+  const totalFor = (yr, mo) => investTotalFor(yr, mo);
   const curTotal = totalFor(calYear, calMonth);
   let pm = calMonth - 3, py = calYear;
   while (pm < 0) { pm += 12; py--; }
@@ -9825,7 +9887,7 @@ function renderInvestTrend() {
     let yr = calYear;
     while (mo < 0) { mo += 12; yr--; }
     const data = getInvestsForMonth(yr, mo);
-    const inv = data[i];
+    const inv = investOpenIn(i, yr, mo) ? data[i] : null;
     const value = inv ? inv.value : null;
     const label = MONTHS[mo].slice(0, 3) + ' ' + String(yr).slice(2);
     points.push({ yr, mo, value, label });
@@ -11367,7 +11429,7 @@ function updateNavBadges() {
   const monthDebts   = getDebtsForMonth(calYear, calMonth);
   const monthInvests = getInvestsForMonth(calYear, calMonth);
   const totalDebt    = monthDebts.reduce((s, d) => s + d.balance, 0);
-  const totalInvest  = monthInvests.reduce((s, i) => s + i.value, 0);
+  const totalInvest  = investTotalFor(calYear, calMonth);
   const b = (n) => '$' + Math.round(n).toLocaleString('en-CA');
   const el = (id) => document.getElementById(id);
   if (el('nav-badge-income'))    el('nav-badge-income').textContent    = b(totalActualMonthlyIncome(calYear, calMonth));
@@ -14490,7 +14552,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="trend-stat-label" style="margin-bottom:2px">Investment Trend</div>
         <div class="trend-name" id="trend-modal-name">TFSA</div>
       </div>
-      <button class="trend-close-btn" onclick="closeInvestTrend()">✕</button>
+      <div style="display:flex;gap:8px">
+        <button class="trend-close-btn" title="Edit" onclick="const i=trendInvestIdx;closeInvestTrend();editInvestment(i)"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2l3 3-9 9H2v-3L11 2z"/></svg></button>
+        <button class="trend-close-btn" onclick="closeInvestTrend()">✕</button>
+      </div>
     </div>
     <div class="trend-tabs">
       <button class="trend-tab active" onclick="setTrendPeriod(3,this)">3 mo</button>
@@ -14530,7 +14595,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       <input type="text" id="invest-modal-name" placeholder="e.g. TFSA, RRSP">
     </div>
     <div class="form-field">
-      <label>Current Value (CAD)</label>
+      <label id="invest-modal-value-label">Current Value (CAD)</label>
       <input type="number" id="invest-modal-value" placeholder="0" min="0">
     </div>
     <div class="form-field">
@@ -14549,6 +14614,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div class="modal-actions">
       <button class="btn-primary" onclick="saveInvestModal()">Confirm</button>
       <button class="btn-secondary" onclick="closeInvestModal()">Cancel</button>
+    </div>
+    <div id="invest-modal-manage" style="display:none;margin-top:16px;border-top:1px solid var(--border);padding-top:14px">
+      <div id="invest-close-area"></div>
+      <button onclick="investDeleteFromModal()" style="width:100%;padding:10px;background:transparent;border:1px solid rgba(255,91,122,.35);color:var(--expense-red);border-radius:8px;font-family:var(--font-sans);font-size:0.9286em;cursor:pointer">Delete investment</button>
+      <div style="font-size:0.75em;color:var(--muted);margin-top:6px;text-align:center">Delete erases every month. To keep its history, close it instead.</div>
     </div>
   </div>
 </div>
