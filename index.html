@@ -473,6 +473,21 @@
   .invest-contrib-split div { display:flex; flex-direction:column; font-family:var(--font-mono); }
   .invest-contrib-split span { font-size:0.68em; color:var(--muted); letter-spacing:.06em; }
   .invest-contrib-split b { font-weight:500; font-size:0.95em; }
+  .contrib-sec { margin-top:18px; }
+  .contrib-sec-title { font-family:var(--font-mono); font-size:0.72em; letter-spacing:.1em; color:var(--invest-green); margin-bottom:6px; }
+  .contrib-tbl { display:grid; border:1px solid var(--border); border-radius:10px; overflow:hidden; font-size:0.86em; }
+  .contrib-tbl4 { grid-template-columns: minmax(0,1.4fr) 1fr 1fr 1fr; }
+  .contrib-tbl2 { grid-template-columns: minmax(0,1.4fr) 1fr; }
+  .contrib-tbl > div { padding:9px 10px; border-top:1px solid var(--border); overflow-wrap:anywhere; }
+  .contrib-tbl > div:nth-child(-n+4).h, .contrib-tbl2 > div:nth-child(-n+2) { border-top:none; }
+  .contrib-tbl .h { background:var(--surface2); font-family:var(--font-mono); font-size:0.78em; color:var(--muted); border-top:none; }
+  .contrib-tbl .t { font-weight:600; background:var(--surface2); }
+  .contrib-tbl4 > div:not(:nth-child(4n+1)), .contrib-tbl2 > div:nth-child(2n) { text-align:right; font-family:var(--font-mono); }
+  .contrib-sched { color:var(--accent2); }
+  .contrib-note { font-size:0.8em; color:var(--muted); line-height:1.6; margin-top:10px; }
+  .contrib-note b { color:var(--text); font-weight:600; }
+  .contrib-foot { font-size:0.75em; color:var(--muted); margin-top:16px; }
+  @media (max-width:520px) { .contrib-tbl { font-size:0.76em; } .contrib-tbl > div { padding:8px 6px; } }
   .bank-group-label {
     font-family: var(--font-mono);
     font-size: 0.7em;
@@ -6902,9 +6917,17 @@ function investContribType(e) {
   if (/\bR?RSP\b|\bSPOUSAL\b/.test(txt)) return 'RRSP';
   return null;
 }
-function investContributionsForYear(yr) {
+// RRSP deadline for the previous tax year: the 60th day of `yr`
+// (Mar 1, or Feb 29 in a leap year), moved to Monday if it lands on a weekend.
+function rrspDeadline(yr) {
+  const d = new Date(yr, 0, 60);
+  if (d.getDay() === 6) d.setDate(d.getDate() + 2);
+  else if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+  return d;
+}
+function investContribItems(yr) {
   const today = _todayDate();
-  const out = { total: 0, paid: 0, scheduled: 0, byType: {} };
+  const items = [];
   for (let mo = 0; mo < 12; mo++) {
     const dim = new Date(yr, mo + 1, 0).getDate();
     const ovr = monthOverrides[calMonthKey(yr, mo)] || {};
@@ -6918,14 +6941,94 @@ function investContributionsForYear(yr) {
       if (!amt) return;
       let d = ovr[e.id] !== undefined ? ovr[e.id] : parseDueDays(getExpenseDueForMonth(e.id, yr, mo))[0];
       if (!d) d = dim;
-      const paid = new Date(yr, mo, clampDay(d, dim)) <= today;
-      const t = out.byType[type] || (out.byType[type] = { paid: 0, scheduled: 0 });
-      if (paid) { t.paid += amt; out.paid += amt; } else { t.scheduled += amt; out.scheduled += amt; }
-      out.total += amt;
+      const date = new Date(yr, mo, clampDay(d, dim));
+      items.push({ id: e.id, name: e.name, type, date, amt, paid: date <= today });
     });
   }
+  return items;
+}
+function investContributionsForYear(yr) {
+  const out = { total: 0, paid: 0, scheduled: 0, byType: {} };
+  investContribItems(yr).forEach(x => {
+    const t = out.byType[x.type] || (out.byType[x.type] = { paid: 0, scheduled: 0 });
+    if (x.paid) { t.paid += x.amt; out.paid += x.amt; } else { t.scheduled += x.amt; out.scheduled += x.amt; }
+    out.total += x.amt;
+  });
   return out;
 }
+
+// ── Contributions detail window (tax-time view)
+let contribYr = null;
+function openContribModal() {
+  contribYr = calYear;
+  renderContribModal();
+  document.getElementById('invest-contrib-modal').classList.add('open');
+}
+function closeContribModal(e) {
+  if (e && e.target !== document.getElementById('invest-contrib-modal')) return;
+  document.getElementById('invest-contrib-modal').classList.remove('open');
+}
+function contribFlipYear(d) { contribYr += d; renderContribModal(); }
+function renderContribModal() {
+  const yr = contribYr;
+  document.getElementById('contrib-modal-year').textContent = yr;
+  const el = document.getElementById('contrib-modal-body');
+  const items = investContribItems(yr);
+  const dl = rrspDeadline(yr), dlNext = rrspDeadline(yr + 1);
+  const md = d => MONTHS[d.getMonth()] + ' ' + d.getDate();
+  const afterDl = new Date(dl); afterDl.setDate(afterDl.getDate() + 1);
+  const money = (paid, sched) => (paid || !sched ? fmtCents(paid) : '') +
+    (sched ? '<span class="contrib-sched">' + (paid ? ' +' : '') + fmtCents(sched) + '</span>' : '');
+  // group by Money Out item
+  const groups = (type, split) => {
+    const g = {};
+    items.filter(x => x.type === type).forEach(x => {
+      const r = g[x.id] || (g[x.id] = { name: x.name, a: [0, 0], b: [0, 0] });
+      const part = split && x.date <= dl ? r.a : r.b;
+      part[x.paid ? 0 : 1] += x.amt;
+    });
+    return Object.values(g);
+  };
+  const sumP = (rows, k) => rows.reduce((t, r) => [t[0] + r[k][0], t[1] + r[k][1]], [0, 0]);
+  let html = '';
+  let anySched = items.some(x => !x.paid);
+
+  // RRSP: split at the deadline
+  const rr = groups('RRSP', true);
+  if (rr.length) {
+    const A = sumP(rr, 'a'), B = sumP(rr, 'b');
+    html += '<div class="contrib-sec"><div class="contrib-sec-title">RRSP</div>' +
+      '<div class="contrib-tbl contrib-tbl4"><div class="h">Account</div><div class="h">Jan 1 – ' + md(dl) + '</div><div class="h">' + md(afterDl) + ' – Dec 31</div><div class="h">Total</div>' +
+      rr.map(r => '<div>' + escHtml(r.name) + '</div><div>' + money(r.a[0], r.a[1]) + '</div><div>' + money(r.b[0], r.b[1]) + '</div><div>' + money(r.a[0] + r.b[0], r.a[1] + r.b[1]) + '</div>').join('') +
+      (rr.length > 1 ? '<div class="t">Total</div><div class="t">' + money(A[0], A[1]) + '</div><div class="t">' + money(B[0], B[1]) + '</div><div class="t">' + money(A[0] + B[0], A[1] + B[1]) + '</div>' : '') +
+      '</div>';
+    // Next year's first-60-days (for this year's return)
+    const nxt = investContribItems(yr + 1).filter(x => x.type === 'RRSP' && x.date <= dlNext);
+    const N = nxt.reduce((t, x) => (t[x.paid ? 0 : 1] += x.amt, t), [0, 0]);
+    if (N[1]) anySched = true;
+    const sm = t => '<div style="font-size:0.8em;color:var(--muted);margin-top:2px">' + t + '</div>';
+    html += '<div class="contrib-sec-title" style="margin-top:14px;color:var(--muted)">RRSP by tax return</div>' +
+      '<div class="contrib-tbl contrib-tbl2">' +
+        '<div>' + (yr - 1) + ' return' + sm('Jan 1 – ' + md(dl) + ', ' + yr) + '</div><div>' + money(A[0], A[1]) + '</div>' +
+        '<div>' + yr + ' return' + sm(md(afterDl) + ', ' + yr + ' – ' + md(dlNext) + ', ' + (yr + 1)) + '</div><div>' + money(B[0] + N[0], B[1] + N[1]) + '</div>' +
+      '</div></div>';
+  }
+  // Other plans: calendar-year totals
+  ['RESP', 'TFSA', 'FHSA'].forEach(type => {
+    const rows = groups(type, false);
+    if (!rows.length) return;
+    const T = sumP(rows, 'b');
+    html += '<div class="contrib-sec"><div class="contrib-sec-title">' + type + '</div>' +
+      '<div class="contrib-tbl contrib-tbl2"><div class="h">Account</div><div class="h">Jan 1 – Dec 31</div>' +
+      rows.map(r => '<div>' + escHtml(r.name) + '</div><div>' + money(r.b[0], r.b[1]) + '</div>').join('') +
+      (rows.length > 1 ? '<div class="t">Total</div><div class="t">' + money(T[0], T[1]) + '</div>' : '') +
+      '</div></div>';
+  });
+  if (!html) html = '<div style="color:var(--muted);font-size:0.9em;padding:18px 0;text-align:center">No contributions in ' + yr + '.</div>';
+  if (anySched) html += '<div class="contrib-foot"><span class="contrib-sched">Blue amounts</span> are scheduled and not paid yet.</div>';
+  el.innerHTML = html;
+}
+
 function investContribCardHTML(yr) {
   const c = investContributionsForYear(yr);
   const types = ['RRSP', 'RESP', 'TFSA', 'FHSA'].filter(t => c.byType[t]);
@@ -6934,8 +7037,8 @@ function investContribCardHTML(yr) {
     return '<div class="stat-card invest-contrib"><div class="label">Contributed in ' + yr + '</div>' +
       '<div class="sub" style="margin-top:8px">No contributions found. Money Out items with RRSP, RESP, TFSA or FHSA in their name are counted here.</div></div>';
   }
-  return '<div class="stat-card invest-contrib">' +
-    '<div class="label">Contributed in ' + yr + (cur ? ' so far' : '') + '</div>' +
+  return '<div class="stat-card invest-contrib bank-tile" style="cursor:pointer" onclick="openContribModal()">' +
+    '<div class="label" style="display:flex;justify-content:space-between"><span>Contributed in ' + yr + (cur ? ' so far' : '') + '</span><span style="color:var(--accent2)">Details ›</span></div>' +
     '<div class="invest-contrib-row">' +
       '<div class="value" style="color:var(--invest-green)">' + fmt(c.paid) + '</div>' +
       '<div class="invest-contrib-split">' + types.map(t =>
@@ -14683,6 +14786,21 @@ document.addEventListener('DOMContentLoaded', async () => {
       <button onclick="investDeleteFromModal()" style="width:100%;padding:10px;background:transparent;border:1px solid rgba(255,91,122,.35);color:var(--expense-red);border-radius:8px;font-family:var(--font-sans);font-size:0.9286em;cursor:pointer">Delete investment</button>
       <div style="font-size:0.75em;color:var(--muted);margin-top:6px;text-align:center">Delete erases every month. To keep its history, close it instead.</div>
     </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="invest-contrib-modal" onclick="closeContribModal(event)">
+  <div class="modal" style="max-width:620px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <h2 style="margin:0">Contributions</h2>
+      <button class="trend-close-btn" onclick="closeContribModal()">✕</button>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin:14px 0 0">
+      <button class="icon-btn" style="opacity:1;width:30px;height:30px" onclick="contribFlipYear(-1)">‹</button>
+      <div id="contrib-modal-year" style="font-family:var(--font-serif);font-size:1.15em">2026</div>
+      <button class="icon-btn" style="opacity:1;width:30px;height:30px" onclick="contribFlipYear(1)">›</button>
+    </div>
+    <div id="contrib-modal-body"></div>
   </div>
 </div>
 
