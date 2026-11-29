@@ -464,6 +464,15 @@
     .bank-hero { grid-template-columns: 1fr 1fr; }
     .bank-hero-main { grid-column: 1 / -1; }
   }
+  .invest-contrib { margin-top:12px; padding:16px 18px; }
+  .invest-contrib .label { font-family:var(--font-mono); font-size:0.7em; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); }
+  .invest-contrib .value { font-size:clamp(1.4em,4.5vw,2.1em); }
+  .invest-contrib .sub { font-family:var(--font-mono); font-size:0.72em; color:var(--muted); margin-top:8px; line-height:1.5; }
+  .invest-contrib-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 24px; margin-top:6px; }
+  .invest-contrib-split { display:flex; flex-wrap:wrap; gap:8px 22px; }
+  .invest-contrib-split div { display:flex; flex-direction:column; font-family:var(--font-mono); }
+  .invest-contrib-split span { font-size:0.68em; color:var(--muted); letter-spacing:.06em; }
+  .invest-contrib-split b { font-weight:500; font-size:0.95em; }
   .bank-group-label {
     font-family: var(--font-mono);
     font-size: 0.7em;
@@ -6882,6 +6891,60 @@ function investTotalFor(yr, mo) {
   return Array.isArray(d) ? d.reduce((s, inv, i) => s + (investOpenIn(i, yr, mo) ? (parseFloat(inv.value) || 0) : 0), 0) : 0;
 }
 
+// Registered-plan contributions = Money Out items whose name (or category)
+// mentions RRSP / RESP / TFSA / FHSA. Counted month by month for a year;
+// in the current year, ones dated after today count as "scheduled".
+function investContribType(e) {
+  const txt = ((e.name || '') + ' ' + (e.category || '')).toUpperCase();
+  if (/\bFHSA\b/.test(txt)) return 'FHSA';
+  if (/\bTFSA\b/.test(txt)) return 'TFSA';
+  if (/\bRESP\b/.test(txt)) return 'RESP';
+  if (/\bR?RSP\b|\bSPOUSAL\b/.test(txt)) return 'RRSP';
+  return null;
+}
+function investContributionsForYear(yr) {
+  const today = _todayDate();
+  const out = { total: 0, paid: 0, scheduled: 0, byType: {} };
+  for (let mo = 0; mo < 12; mo++) {
+    const dim = new Date(yr, mo + 1, 0).getDate();
+    const ovr = monthOverrides[calMonthKey(yr, mo)] || {};
+    budget.expenses.forEach(e => {
+      if (e.ccOtherCharges || e.ccCashBack) return;
+      const type = investContribType(e);
+      if (!type) return;
+      if (e.startYr !== undefined && (yr < e.startYr || (yr === e.startYr && mo < e.startMo))) return;
+      if (e.endYr !== undefined && (yr > e.endYr || (yr === e.endYr && mo > e.endMo))) return;
+      const amt = getExpenseAmountForMonth(e.id, yr, mo);
+      if (!amt) return;
+      let d = ovr[e.id] !== undefined ? ovr[e.id] : parseDueDays(getExpenseDueForMonth(e.id, yr, mo))[0];
+      if (!d) d = dim;
+      const paid = new Date(yr, mo, clampDay(d, dim)) <= today;
+      const t = out.byType[type] || (out.byType[type] = { paid: 0, scheduled: 0 });
+      if (paid) { t.paid += amt; out.paid += amt; } else { t.scheduled += amt; out.scheduled += amt; }
+      out.total += amt;
+    });
+  }
+  return out;
+}
+function investContribCardHTML(yr) {
+  const c = investContributionsForYear(yr);
+  const types = ['RRSP', 'RESP', 'TFSA', 'FHSA'].filter(t => c.byType[t]);
+  const cur = _todayDate().getFullYear() === yr;
+  if (!types.length) {
+    return '<div class="stat-card invest-contrib"><div class="label">Contributed in ' + yr + '</div>' +
+      '<div class="sub" style="margin-top:8px">No contributions found. Money Out items with RRSP, RESP, TFSA or FHSA in their name are counted here.</div></div>';
+  }
+  return '<div class="stat-card invest-contrib">' +
+    '<div class="label">Contributed in ' + yr + (cur ? ' so far' : '') + '</div>' +
+    '<div class="invest-contrib-row">' +
+      '<div class="value" style="color:var(--invest-green)">' + fmt(c.paid) + '</div>' +
+      '<div class="invest-contrib-split">' + types.map(t =>
+        '<div><span>' + t + '</span><b>' + fmt(c.byType[t].paid) + '</b></div>').join('') + '</div>' +
+    '</div>' +
+    (c.scheduled > 0 ? '<div class="sub">+' + fmt(c.scheduled) + ' more scheduled by Dec 31 · ' + fmt(c.total) + ' for the year</div>' : '') +
+  '</div>';
+}
+
 function renderInvestments() {
   const body = document.getElementById('invest-body');
   const ov = document.getElementById('invest-overview');
@@ -6912,7 +6975,7 @@ function renderInvestments() {
           '<div class="sub">' + open.length + ' account' + (open.length === 1 ? '' : 's') + '</div></div>' +
         '<div class="stat-card">' + label('Since ' + MONTHS[prevMo]) + big(d1) + '</div>' +
         '<div class="stat-card">' + label('Past 3 months') + big(d3) + '</div>' +
-      '</div>';
+      '</div>' + investContribCardHTML(yr);
     }
   }
 
