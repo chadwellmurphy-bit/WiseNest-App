@@ -473,6 +473,8 @@
   .invest-contrib-split div { display:flex; flex-direction:column; font-family:var(--font-mono); }
   .invest-contrib-split span { font-size:0.68em; color:var(--muted); letter-spacing:.06em; }
   .invest-contrib-split b { font-weight:500; font-size:0.95em; }
+  .summary-strip.yearly-strip { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 760px) { .summary-strip.yearly-strip { grid-template-columns: repeat(2, 1fr); } }
   .contrib-sec { margin-top:18px; }
   .contrib-sec-title { font-family:var(--font-mono); font-size:0.72em; letter-spacing:.1em; color:var(--invest-green); margin-bottom:6px; }
   .contrib-tbl { display:grid; border:1px solid var(--border); border-radius:10px; overflow:hidden; font-size:0.86em; }
@@ -2639,7 +2641,7 @@
     <div class="stat-card expense" id="tile-expenses">
       <div class="label">Total Expenses</div>
       <div class="value" id="total-expenses">$0</div>
-      <div class="sub">All fixed obligations</div>
+      <div class="sub" id="expense-sub">All fixed obligations</div>
       <div class="bar-bg"><div class="bar-fill" id="expense-bar" style="width: 70%;"></div></div>
     </div>
     <div class="stat-card balance" id="tile-balance">
@@ -2651,8 +2653,8 @@
     
     </div>
     <!-- Upcoming payments (next 7 days) — collapsed summary, tap to expand -->
-    <div class="section" id="upcoming-section" style="margin-top:16px;display:none">
-      <div class="section-header" style="cursor:pointer;align-items:flex-start" onclick="toggleUpcoming()">
+    <div class="section" id="upcoming-section" style="margin-top:16px">
+      <div class="section-header" style="align-items:flex-start">
         <div style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1">
           <div class="section-title" style="display:flex;align-items:center;gap:8px">
             <div class="section-dot" style="background:var(--debt-amber)"></div>
@@ -2660,9 +2662,9 @@
           </div>
           <span id="upcoming-window" style="font-size:0.9em;color:var(--text);line-height:1.35;padding-left:16px"></span>
         </div>
-        <svg id="upcoming-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transition:transform .2s;flex-shrink:0;margin-top:4px"><polyline points="4 6 8 10 12 6"></polyline></svg>
+        <span id="upcoming-total" style="font-family:var(--font-mono);color:var(--expense-red);flex-shrink:0"></span>
       </div>
-      <div class="section-body" id="upcoming-body" style="max-height:0;overflow:hidden"></div>
+      <div id="upcoming-body"></div>
     </div>
 
     <div class="section" id="bank-summary-section" style="margin-top:16px;background:none;border:none;padding:0">
@@ -2767,7 +2769,7 @@
           <div class="value" id="networth-value" style="font-size:clamp(1.6em,6vw,2.4em)">$0</div>
           <div class="sub" id="networth-sub">assets &minus; liabilities</div>
         </div>
-        <div class="summary-strip" style="margin:0">
+        <div class="summary-strip yearly-strip" style="margin:0">
 <div class="stat-card debt" id="tile-debt" style="cursor:pointer" onclick="openDebtChart()" title="See month-by-month chart">
       <div class="label">Total Debt</div>
       <div class="value" id="total-debt">$0</div>
@@ -2780,6 +2782,11 @@
       <div class="sub" id="yearly-leftover-sub">Running year-to-date total</div>
       <div id="yearly-leftover-months" style="font-size:0.7143em;color:var(--muted);font-family:var(--font-mono);margin-top:2px"></div>
       <div class="bar-bg"><div class="bar-fill" id="yearly-leftover-bar" style="width:0%; background: var(--income-green)"></div></div>
+    </div>
+    <div class="stat-card" id="tile-invest" style="border-color: rgba(62,255,163,0.3);cursor:pointer" onclick="navTo('investments')" title="Open Investments">
+      <div class="label">Investments</div>
+      <div class="value" id="dash-invest-total" style="color: var(--invest-green);">$0</div>
+      <div class="sub" id="dash-invest-sub"></div>
     </div>
     <div class="stat-card" id="tile-mortgage" style="border-color: rgba(91,138,255,0.3)">
       <div class="label">Mortgage Renewal</div>
@@ -7376,7 +7383,43 @@ function toggleUpcoming() {
   if (chev) chev.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(-180deg)';
 }
 
-// Render the collapsible "Upcoming Payments" summary on the dashboard.
+// Payments due from today through `horizon` days ahead: Money Out items
+// (same dates the bank ledger uses, incl. 31st → last day and moved days)
+// plus credit-card payments scheduled from a bank account.
+function upcomingPayments(horizon) {
+  const t0 = _todayDate();
+  const end = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + horizon);
+  const items = [];
+  const seen = {};
+  for (let mv = monthVal(t0.getFullYear(), t0.getMonth()); mv <= monthVal(end.getFullYear(), end.getMonth()); mv++) {
+    const yr = Math.floor(mv / 12), mo = mv % 12;
+    const dim = new Date(yr, mo + 1, 0).getDate();
+    const ovr = monthOverrides[calMonthKey(yr, mo)] || {};
+    const push = (name, amount, day, source) => {
+      const d = new Date(yr, mo, day);
+      if (d < t0 || d > end) return;
+      const offset = Math.round((d - t0) / 86400000);
+      items.push({ name, amount, day, mo, yr, offset, source });
+    };
+    budget.expenses.forEach(e => {
+      if (e.ccOtherCharges || e.ccCashBack) return;
+      if (e.startYr !== undefined && (yr < e.startYr || (yr === e.startYr && mo < e.startMo))) return;
+      if (e.endYr !== undefined && (yr > e.endYr || (yr === e.endYr && mo > e.endMo))) return;
+      const amt = getExpenseAmountForMonth(e.id, yr, mo);
+      if (!(amt > 0)) return;
+      let d = ovr[e.id] !== undefined ? ovr[e.id] : parseDueDays(getExpenseDueForMonth(e.id, yr, mo))[0];
+      if (!d) return;
+      push(e.name, amt, clampDay(d, dim), getExpenseSourceForMonth(e.id, yr, mo));
+    });
+    if (typeof cardPaymentsInMonth === 'function') cardPaymentsInMonth(yr, mo).forEach(p => {
+      push(p.card.name + ' payment', p.amount, p.day, p.acct ? 'acct:' + p.acct : '');
+    });
+  }
+  items.sort((a, b) => a.offset - b.offset || b.amount - a.amount);
+  return items;
+}
+
+// Render the "Upcoming Payments" summary on the dashboard.
 function renderUpcomingBills() {
   const section = document.getElementById('upcoming-section');
   const body = document.getElementById('upcoming-body');
@@ -7386,23 +7429,7 @@ function renderUpcomingBills() {
 
   const today = new Date();
   const horizon = 7;
-  const items = [];
-
-  // Start at offset 1: bills due today are excluded (assumed already handled).
-  for (let offset = 1; offset <= horizon; offset++) {
-    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
-    const yr = d.getFullYear(), mo = d.getMonth(), day = d.getDate();
-    budget.expenses.forEach(e => {
-      if (e.ccOtherCharges || e.ccCashBack) return;
-      if (e.startYr !== undefined && (yr < e.startYr || (yr === e.startYr && mo < e.startMo))) return;
-      if (e.endYr !== undefined && (yr > e.endYr || (yr === e.endYr && mo > e.endMo))) return;
-      const dueNum = parseInt(getExpenseDueForMonth(e.id, yr, mo), 10);
-      if (!dueNum || dueNum !== day) return;
-      const amt = getExpenseAmountForMonth(e.id, yr, mo);
-      if (!(amt > 0)) return;
-      items.push({ name: e.name, amount: amt, day, mo, offset, source: getExpenseSourceForMonth(e.id, yr, mo) });
-    });
-  }
+  const items = upcomingPayments(horizon);
 
   // Expected income landing in the same window (offset 1..horizon).
   // Used to make the coverage check realistic when payday falls before bills.
@@ -7439,18 +7466,19 @@ function renderUpcomingBills() {
     return sum;
   };
 
-  if (items.length === 0) { section.style.display = 'none'; return; }
   section.style.display = '';
+  if (items.length === 0) {
+    if (totalEl) totalEl.textContent = '';
+    if (windowEl) windowEl.innerHTML = '<span style="color:var(--muted)">Nothing due in the next 7 days.</span>';
+    body.innerHTML = '';
+    return;
+  }
 
   const total = items.reduce((s, x) => s + x.amount, 0);
   if (totalEl) totalEl.textContent = fmt(total);
 
   // Window hint: the soonest bucket that has bills
-  const minOffset = Math.min.apply(null, items.map(i => i.offset));
-  let windowText;
-  if (minOffset === 0)      windowText = 'due today';
-  else if (minOffset === 1) windowText = 'due tomorrow';
-  else                      windowText = 'this week';
+  const windowText = 'in the next 7 days';
 
   // Group bills by source
   const bySource = {};
@@ -7556,20 +7584,17 @@ function renderBankSummary() {
   const accts = getBankAccountsForMonth(calYear, calMonth);
   if (!accts || accts.length === 0) { section.style.display = 'none'; return; }
   section.style.display = '';
-
+  const sum = l => l.reduce((t, a) => t + (a.balance || 0), 0);
   const chequing = accts.filter(a => a.type !== 'savings');
   const savings  = accts.filter(a => a.type === 'savings');
-
-  const grid = (list) => bankTileGrid(list, calYear, calMonth);
-
-  let html = '';
-  if (chequing.length) {
-    html += '<div class="bank-group-label">Chequing</div>' + grid(chequing);
-  }
-  if (savings.length) {
-    html += '<div class="bank-group-label"' + (chequing.length ? ' style="margin-top:14px"' : '') + '>Savings</div>' + grid(savings);
-  }
-  wrap.innerHTML = html;
+  const tile = (label, list, color) => '<div class="stat-card bank-tile" style="cursor:pointer" onclick="navTo(\'bankaccounts\')">' +
+    '<div class="label">' + label + '</div>' +
+    '<div class="value" style="color:' + (sum(list) < 0 ? 'var(--expense-red)' : color) + '">' + fmtCents(sum(list)) + '</div>' +
+    '<div class="sub">' + list.length + ' account' + (list.length === 1 ? '' : 's') + ' ›</div></div>';
+  const tiles = [];
+  if (chequing.length) tiles.push(tile('Chequing', chequing, 'var(--text)'));
+  if (savings.length)  tiles.push(tile('Savings', savings, 'var(--income-green)'));
+  wrap.innerHTML = '<div class="summary-strip" style="margin:0;grid-template-columns:repeat(' + tiles.length + ',1fr)">' + tiles.join('') + '</div>';
 }
 
 // Toggle the charts/breakdowns section
@@ -7597,18 +7622,33 @@ function toggleYearly() {
 
 // Show/hide dashboard tiles per user settings. Also hides the whole
 // Yearly & Long-term section if none of its tiles are visible.
+function renderDashInvest() {
+  const v = document.getElementById('dash-invest-total'), sub = document.getElementById('dash-invest-sub');
+  if (!v || typeof investTotalFor !== 'function') return;
+  v.textContent = fmt(investTotalFor(calYear, calMonth));
+  const c = investContributionsForYear(calYear);
+  const cur = _todayDate().getFullYear() === calYear;
+  sub.innerHTML = 'Contributed in ' + calYear + (cur ? ' so far' : '') + ': <span style="color:var(--text)">' + fmt(c.paid) + '</span>' +
+    (c.scheduled > 0 ? '<br>' + fmt(c.total) + ' by year end' : '');
+}
+
 function applyDashboardTiles() {
   const t = appSettings.dashboardTiles || {};
+  renderDashInvest();
+  // Breakdown charts are opt-in
+  const bd = document.getElementById('breakdowns-section');
+  if (bd) bd.style.display = t.breakdowns === true ? '' : 'none';
   const map = {
     income: 'tile-income', expenses: 'tile-expenses', balance: 'tile-balance',
     networth: 'tile-networth', debt: 'tile-debt', yearly: 'tile-yearly', mortgage: 'tile-mortgage',
+    invest: 'tile-invest',
   };
   Object.keys(map).forEach(key => {
     const el = document.getElementById(map[key]);
     if (el) el.style.display = (t[key] === false) ? 'none' : '';
   });
   // Hide the Yearly & Long-term section if all its tiles are off
-  const yearlyKeys = ['networth', 'debt', 'yearly', 'mortgage'];
+  const yearlyKeys = ['networth', 'debt', 'yearly', 'invest', 'mortgage'];
   const anyYearly = yearlyKeys.some(k => t[k] !== false);
   const yearlySection = document.getElementById('yearly-section');
   if (yearlySection) yearlySection.style.display = anyYearly ? '' : 'none';
@@ -7648,6 +7688,12 @@ function updateSummary() {
 
   document.getElementById('total-income').textContent = fmt(totalIncome);
   // Show total expenses net of refunds; if refunds exceed expenses show as negative (green)
+  const investedThisMonth = budget.expenses.reduce((s, e) =>
+    s + (!e.ccOtherCharges && !e.ccCashBack && investContribType(e) ? Math.max(0, getExpenseAmount(e.id) || 0) : 0), 0);
+  const expSub = document.getElementById('expense-sub');
+  if (expSub) expSub.innerHTML = investedThisMonth > 0
+    ? 'Including <span style="color:var(--invest-green)">' + fmt(investedThisMonth) + '</span> invested'
+    : 'All fixed obligations';
   const expEl = document.getElementById('total-expenses');
   expEl.textContent = (totalExpenses < 0 ? '-' : '') + fmt(Math.abs(totalExpenses));
   expEl.style.color = totalExpenses < 0 ? 'var(--income-green)' : '';
@@ -11495,7 +11541,9 @@ const DASHBOARD_TILE_ITEMS = [
   { key: 'networth', label: 'Net Worth' },
   { key: 'debt',     label: 'Total Debt' },
   { key: 'yearly',   label: 'Yearly Left Over' },
+  { key: 'invest',   label: 'Investments' },
   { key: 'mortgage', label: 'Mortgage Renewal' },
+  { key: 'breakdowns', label: 'Breakdown charts', optIn: true },
 ];
 
 function buildTileToggles() {
@@ -11503,13 +11551,14 @@ function buildTileToggles() {
   if (!container) return;
   const t = appSettings.dashboardTiles || {};
   container.innerHTML = '';
-  DASHBOARD_TILE_ITEMS.forEach(({ key, label }) => {
+  DASHBOARD_TILE_ITEMS.forEach(({ key, label, optIn }) => {
+    const on = optIn ? t[key] === true : t[key] !== false;
     const row = document.createElement('div');
     row.className = 'setting-row';
     row.style.cssText = 'padding:6px 0';
     row.innerHTML = '<div class="setting-label" style="font-size:0.9em">' + label + '</div>' +
       '<label class="toggle" style="flex-shrink:0">' +
-      '<input type="checkbox" ' + (t[key] !== false ? 'checked' : '') + ' onchange="toggleDashboardTile(\'' + key + '\',this.checked)">' +
+      '<input type="checkbox" ' + (on ? 'checked' : '') + ' onchange="toggleDashboardTile(\'' + key + '\',this.checked)">' +
       '<div class="toggle-track"></div></label>';
     container.appendChild(row);
   });
