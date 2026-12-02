@@ -2647,14 +2647,14 @@
     <div class="stat-card balance" id="tile-balance">
       <div class="label">Money Left Over</div>
       <div class="value" id="balance" style="color: var(--accent);">$0</div>
-      <div class="sub">After all expenses</div>
+      <div class="sub" id="balance-sub">After all expenses</div>
       <div class="bar-bg"><div class="bar-fill" id="balance-bar" style="width: 30%;"></div></div>
     </div>
     
     </div>
     <!-- Upcoming payments (next 7 days) — collapsed summary, tap to expand -->
     <div class="section" id="upcoming-section" style="margin-top:16px">
-      <div class="section-header" style="align-items:flex-start">
+      <div class="section-header" style="align-items:flex-start;cursor:pointer" onclick="toggleUpcoming()">
         <div style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1">
           <div class="section-title" style="display:flex;align-items:center;gap:8px">
             <div class="section-dot" style="background:var(--debt-amber)"></div>
@@ -2662,9 +2662,12 @@
           </div>
           <span id="upcoming-window" style="font-size:0.9em;color:var(--text);line-height:1.35;padding-left:16px"></span>
         </div>
-        <span id="upcoming-total" style="font-family:var(--font-mono);color:var(--expense-red);flex-shrink:0"></span>
+        <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+          <span id="upcoming-total" style="font-family:var(--font-mono);color:var(--expense-red)"></span>
+          <svg id="upcoming-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transition:transform .2s"><polyline points="4 6 8 10 12 6"></polyline></svg>
+        </div>
       </div>
-      <div id="upcoming-body"></div>
+      <div class="section-body" id="upcoming-body" style="max-height:0;overflow:hidden"></div>
     </div>
 
     <div class="section" id="bank-summary-section" style="margin-top:16px;background:none;border:none;padding:0">
@@ -2783,7 +2786,7 @@
       <div id="yearly-leftover-months" style="font-size:0.7143em;color:var(--muted);font-family:var(--font-mono);margin-top:2px"></div>
       <div class="bar-bg"><div class="bar-fill" id="yearly-leftover-bar" style="width:0%; background: var(--income-green)"></div></div>
     </div>
-    <div class="stat-card" id="tile-invest" style="border-color: rgba(62,255,163,0.3);cursor:pointer" onclick="navTo('investments')" title="Open Investments">
+    <div class="stat-card" id="tile-invest" style="border-color: rgba(62,255,163,0.3);cursor:pointer" onclick="openInvestChart()" title="See month-by-month chart">
       <div class="label">Investments</div>
       <div class="value" id="dash-invest-total" style="color: var(--invest-green);">$0</div>
       <div class="sub" id="dash-invest-sub"></div>
@@ -7373,6 +7376,99 @@ function renderDebtChart() {
   document.getElementById('dc-stats').innerHTML = html;
 }
 
+// ── Investments chart (dashboard tile) ──
+let _icYear = null;
+function openInvestChart() {
+  _icYear = calYear;
+  renderInvestChart();
+  document.getElementById('invest-chart-modal').classList.add('open');
+}
+function closeInvestChart(e) {
+  if (e && e.target !== document.getElementById('invest-chart-modal')) return;
+  document.getElementById('invest-chart-modal').classList.remove('open');
+}
+function shiftInvestChart(d) { _icYear += d; renderInvestChart(); }
+// A month has a value only from the first saved snapshot up to the real current month
+function _icHasData(yr, mo) {
+  const now = new Date(), v = monthVal(yr, mo);
+  if (v > monthVal(now.getFullYear(), now.getMonth())) return false;
+  return Object.keys(monthlyInvests).some(k => { const p = k.split('-').map(Number); return p[0] * 12 + p[1] <= v; });
+}
+function _icContribMonth(yr, mo) {
+  return investContribItems(yr).filter(x => x.date.getMonth() === mo && x.paid).reduce((s, x) => s + x.amt, 0);
+}
+function icShowMonth(m) {
+  const yr = _icYear;
+  const fullNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const data = getInvestsForMonth(yr, m);
+  const list = data.map((inv, i) => ({ name: inv.name, val: parseFloat(inv.value) || 0, i }))
+    .filter(x => investOpenIn(x.i, yr, m) && x.val > 0).sort((a, b) => b.val - a.val);
+  const total = investTotalFor(yr, m);
+  const pm = m === 0 ? 11 : m - 1, py = m === 0 ? yr - 1 : yr;
+  const diff = _icHasData(py, pm) ? total - investTotalFor(py, pm) : 0;
+  const chg = Math.round(diff) ? ' <span style="color:' + (diff > 0 ? 'var(--income-green)' : 'var(--expense-red)') + '">' + (diff > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(diff)) + '</span>' : '';
+  const contrib = _icContribMonth(yr, m);
+  let html = '<div style="text-align:center;margin-bottom:8px">' + fullNames[m] + ' ' + yr + ': <span style="color:var(--text)">' + fmt(total) + '</span>' + chg +
+    (contrib ? '<div style="font-size:0.9em;margin-top:2px">Contributed ' + fmt(contrib) + '</div>' : '') + '</div>';
+  if (list.length) {
+    html += '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:6px 12px">' +
+      list.map(d => '<div class="dc-row"><span style="color:var(--text);font-family:var(--font-sans)">' + escapeHtml(d.name || 'Investment') +
+        '</span><span>' + fmt(d.val) + '</span></div>').join('') + '</div>';
+  }
+  document.getElementById('ic-detail').innerHTML = html;
+}
+function renderInvestChart() {
+  const yr = _icYear;
+  document.getElementById('ic-year').textContent = yr;
+  const data = MONTHS.map((name, m) => { const has = _icHasData(yr, m); return { name, m, has, val: has ? investTotalFor(yr, m) : 0 }; });
+  const host = document.getElementById('ic-chart');
+  document.getElementById('ic-detail').innerHTML = '';
+  const c = investContributionsForYear(yr);
+  if (data.every(d => !d.has || d.val <= 0)) {
+    host.innerHTML = '<div style="padding:40px 0;text-align:center;color:var(--muted);font-size:0.9em">No investment values in ' + yr + '.</div>';
+    document.getElementById('ic-stats').innerHTML = c.paid ? '<div class="yc-stat"><div class="k">Contributed</div><div class="v">' + fmt(c.paid) + '</div></div>' : '';
+    return;
+  }
+  const W = Math.max(280, Math.min(560, host.clientWidth || 500));
+  const narrow = W < 420, fs = narrow ? 9 : 10;
+  const H = narrow ? 210 : 240, padL = 4, padR = 4, padT = 18, padB = 22;
+  const plotH = H - padT - padB, slot = (W - padL - padR) / 12;
+  const barW = Math.min(30, slot * (narrow ? 0.7 : 0.62));
+  const maxVal = Math.max(...data.map(d => d.val)) || 1;
+  const baseY = padT + plotH;
+  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Investment value by month, ' + yr + '" style="display:block;overflow:visible">';
+  svg += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + baseY + '" y2="' + baseY + '" style="stroke:var(--border)" stroke-width="1"/>';
+  data.forEach(d => {
+    const cx = padL + slot * d.m + slot / 2, x = cx - barW / 2;
+    const isViewed = (yr === calYear && d.m === calMonth);
+    const h = d.val > 0 ? Math.max(1.5, (d.val / maxVal) * plotH) : 0, y = baseY - h;
+    svg += '<g class="yc-bar"' + (d.has ? ' onclick="icShowMonth(' + d.m + ')"' : '') + '><title>' + d.name + ' ' + yr + ': ' + (d.has ? fmt(d.val) : 'no data') + '</title>';
+    svg += '<rect x="' + (cx - slot / 2) + '" y="' + padT + '" width="' + slot + '" height="' + plotH + '" style="fill:transparent"/>';
+    if (h > 0) {
+      svg += '<rect x="' + x + '" y="' + y + '" width="' + barW + '" height="' + h + '" rx="3" style="fill:var(--invest-green);opacity:' + (isViewed ? 1 : 0.75) + '"/>';
+      svg += '<text x="' + cx + '" y="' + (y - 5) + '" text-anchor="middle" style="fill:var(--text);font-family:var(--font-mono);font-size:' + fs + 'px">' + _ycShort(d.val) + '</text>';
+    }
+    svg += '</g>';
+    svg += '<text x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle" style="fill:' + (isViewed ? 'var(--text)' : 'var(--muted)') + ';font-family:var(--font-mono);font-size:' + fs + 'px;font-weight:' + (isViewed ? 700 : 400) + '">' + d.name + '</text>';
+  });
+  host.innerHTML = svg + '</svg>';
+  // Summary
+  const withData = data.filter(d => d.has);
+  const first = withData[0], last = withData[withData.length - 1];
+  const diff = last.val - first.val;
+  const chg = Math.round(diff) === 0 ? '<span style="color:var(--muted)">no change</span>'
+    : '<span style="color:' + (diff > 0 ? 'var(--income-green)' : 'var(--expense-red)') + '">' + (diff > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(diff)) + '</span>';
+  const stat = (k, v) => '<div class="yc-stat"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>';
+  const cur = new Date().getFullYear() === yr;
+  let html = stat(first.name, fmt(first.val)) + stat((cur ? 'Now (' + last.name + ')' : last.name), fmt(last.val)) +
+    stat('Change', chg) + stat('Contributed' + (cur ? ' so far' : ''), fmt(c.paid));
+  if (c.paid && first !== last) {
+    const growth = diff - investContribItems(yr).filter(x => x.paid && x.date.getMonth() > first.m && x.date.getMonth() <= last.m).reduce((s, x) => s + x.amt, 0);
+    html += stat('Growth (excl. contributions)', '<span style="color:' + (growth >= 0 ? 'var(--income-green)' : 'var(--expense-red)') + '">' + (growth >= 0 ? '+' : '−') + fmt(Math.abs(growth)) + '</span>');
+  }
+  document.getElementById('ic-stats').innerHTML = html;
+}
+
 // Toggle the Upcoming Payments panel and rotate its chevron
 function toggleUpcoming() {
   const body = document.getElementById('upcoming-body');
@@ -7616,8 +7712,15 @@ function toggleYearly() {
   const isOpen = body.classList.contains('is-open') || (body.style.maxHeight && body.style.maxHeight !== '0px');
   toggleSection('yearly-body');
   if (chev) chev.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(-180deg)';
-  // After expanding, let height follow content
-  if (!isOpen) setTimeout(() => { if (body.classList.contains('is-open')) body.style.maxHeight = 'none'; }, 260);
+  // After expanding, let height follow content and bring the section into view
+  if (!isOpen) setTimeout(() => {
+    if (body.classList.contains('is-open')) body.style.maxHeight = 'none';
+    const sec = document.getElementById('yearly-section');
+    if (sec) {
+      const r = sec.getBoundingClientRect();
+      if (r.bottom > window.innerHeight || r.top < 0) sec.scrollIntoView({ behavior: 'smooth', block: r.height > window.innerHeight ? 'start' : 'end' });
+    }
+  }, 280);
 }
 
 // Show/hide dashboard tiles per user settings. Also hides the whole
@@ -7690,6 +7793,24 @@ function updateSummary() {
   // Show total expenses net of refunds; if refunds exceed expenses show as negative (green)
   const investedThisMonth = budget.expenses.reduce((s, e) =>
     s + (!e.ccOtherCharges && !e.ccCashBack && investContribType(e) ? Math.max(0, getExpenseAmount(e.id) || 0) : 0), 0);
+  // Projected left over: Money Out without the auto card lines, minus what's
+  // been spent on each card beyond its recurring bills (current balance or statement).
+  const balSub = document.getElementById('balance-sub');
+  if (balSub) {
+    const cardsWithData = (creditCards || []).filter(c => cardBalanceStatus(c, calYear, calMonth) !== 'estimate');
+    if (cardsWithData.length) {
+      const baseExp = budget.expenses.reduce((s, e) =>
+        s + ((e.ccOtherCharges || e.ccCashBack) ? 0 : getExpenseAmountForMonth(e.id, calYear, calMonth)), 0);
+      const cardExtra = creditCards.reduce((s, c) => s + cardDiscretionarySpend(c, calYear, calMonth), 0);
+      const proj = totalIncome - baseExp - cardExtra;
+      balSub.innerHTML = 'With card spending: <span style="color:' + (proj < 0 ? 'var(--expense-red)' : 'var(--accent)') + '">' +
+        (proj < 0 ? '-' : '') + fmt(Math.abs(proj)) + '</span>';
+      balSub.title = 'Money left over after ' + fmt(cardExtra) + ' of credit card spending beyond your recurring bills';
+    } else {
+      balSub.textContent = 'After all expenses';
+      balSub.title = '';
+    }
+  }
   const expSub = document.getElementById('expense-sub');
   if (expSub) expSub.innerHTML = investedThisMonth > 0
     ? 'Including <span style="color:var(--invest-green)">' + fmt(investedThisMonth) + '</span> invested'
@@ -14574,6 +14695,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div id="dc-detail" style="min-height:1.3em;font-family:var(--font-mono);font-size:0.8571em;color:var(--muted);margin-top:6px"></div>
     <div class="yc-stats" id="dc-stats"></div>
     <div class="modal-actions"><button class="btn-secondary" style="flex:1" onclick="closeDebtChart()">Close</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="invest-chart-modal" onclick="closeInvestChart(event)">
+  <div class="modal">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px">
+      <h2 style="margin:0">Investments</h2>
+      <div class="yc-yearnav">
+        <button onclick="shiftInvestChart(-1)" aria-label="Previous year">&lsaquo;</button>
+        <span id="ic-year" style="font-family:var(--font-mono);min-width:3em;text-align:center"></span>
+        <button onclick="shiftInvestChart(1)" aria-label="Next year">&rsaquo;</button>
+      </div>
+    </div>
+    <div style="font-size:0.7857em;color:var(--muted);margin-bottom:14px">Total value of your investments each month. Tap a bar for the breakdown.</div>
+    <div id="ic-chart"></div>
+    <div id="ic-detail" style="min-height:1.3em;font-family:var(--font-mono);font-size:0.8571em;color:var(--muted);margin-top:6px"></div>
+    <div class="yc-stats" id="ic-stats"></div>
+    <div class="modal-actions"><button class="btn-secondary" style="flex:1" onclick="closeInvestChart()">Close</button></div>
   </div>
 </div>
 
