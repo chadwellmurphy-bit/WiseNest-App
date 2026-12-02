@@ -8503,7 +8503,7 @@ function renderBankAccounts() {
       const net = f.inn - f.out;
       const label = (t) => '<div class="label">' + t + '</div>';
       ov.innerHTML =
-        '<div class="bank-hero">' +
+        '<div class="bank-hero" style="grid-template-columns:1fr">' +
           '<div class="stat-card bank-hero-main">' +
             label(isCur ? 'In your accounts today' : (isPast ? 'In your accounts, end of ' + MONTHS[mo] : 'Projected, end of ' + MONTHS[mo])) +
             '<div class="value" style="color:' + (total < 0 ? 'var(--expense-red)' : 'var(--income-green)') + '">' + fmtCents(total) + '</div>' +
@@ -8514,12 +8514,6 @@ function renderBankAccounts() {
             (total > 0 && chequing.length && savings.length
               ? '<div class="bank-hero-bar"><div style="width:' + Math.max(0, Math.min(100, sum(chequing) / total * 100)) + '%;background:var(--accent2)"></div><div style="flex:1;background:var(--income-green)"></div></div>' : '') +
           '</div>' +
-          '<div class="stat-card">' + label((isCur ? MONTHS[mo] + ' so far' : MONTHS[mo] + (isPast ? '' : ' expected'))) +
-            '<div class="value" style="color:' + (net >= 0 ? 'var(--income-green)' : 'var(--expense-red)') + '">' + (net >= 0 ? '+' : '−') + fmtCents(Math.abs(net)) + '</div>' +
-            '<div class="sub"><span style="color:var(--income-green)">In ' + fmtCents(f.inn) + '</span> · <span style="color:var(--expense-red)">Out ' + fmtCents(f.out) + '</span></div></div>' +
-          (isCur ? '<div class="stat-card">' + label('Projected end of ' + MONTHS[mo]) +
-            '<div class="value" style="color:' + (endMonth < 0 ? 'var(--expense-red)' : 'var(--text)') + '">' + fmtCents(endMonth) + '</div>' +
-            '<div class="sub">after upcoming deposits &amp; payments</div></div>' : '') +
         '</div>';
     }
   }
