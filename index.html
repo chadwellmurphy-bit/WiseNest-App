@@ -7479,12 +7479,14 @@ function toggleUpcoming() {
   if (chev) chev.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(-180deg)';
 }
 
-// Payments due from today through `horizon` days ahead: Money Out items
+// Payments due from tomorrow through `horizon` days ahead (today's are already
+// in the account balance, which runs to the end of today): Money Out items
 // (same dates the bank ledger uses, incl. 31st → last day and moved days)
 // plus credit-card payments scheduled from a bank account.
 function upcomingPayments(horizon) {
-  const t0 = _todayDate();
-  const end = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + horizon);
+  const t00 = _todayDate();
+  const t0 = new Date(t00.getFullYear(), t00.getMonth(), t00.getDate() + 1);
+  const end = new Date(t00.getFullYear(), t00.getMonth(), t00.getDate() + horizon);
   const items = [];
   const seen = {};
   for (let mv = monthVal(t0.getFullYear(), t0.getMonth()); mv <= monthVal(end.getFullYear(), end.getMonth()); mv++) {
@@ -7494,7 +7496,7 @@ function upcomingPayments(horizon) {
     const push = (name, amount, day, source) => {
       const d = new Date(yr, mo, day);
       if (d < t0 || d > end) return;
-      const offset = Math.round((d - t0) / 86400000);
+      const offset = Math.round((d - t00) / 86400000);
       items.push({ name, amount, day, mo, yr, offset, source });
     };
     budget.expenses.forEach(e => {
