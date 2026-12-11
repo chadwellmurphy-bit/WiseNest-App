@@ -12194,8 +12194,6 @@ function buildChargesInnerHtml(card) {
       : fmt(item.amount);
     return `<div class="rogers-charge-row">
       <div class="rc-name">${escHtml(item.name)}${cbBadge}</div>
-      <div class="rc-due">${escHtml(dueTxt)}</div>
-      <span class="rc-period">${period}</span>
       <div class="rc-amt">${amtHtml}</div>
     </div>`;
   }).join('');
@@ -12242,8 +12240,6 @@ function buildOtherChargesRows(card, _actual, effectiveRecurring, cashBack) {
         Your statement total minus the recurring charges above${autoAdd ? ' &middot; added to Money Out' : ''}
       </div>
     </div>
-    <div class="rc-due">${dueBadge}</div>
-    <span class="rc-period">${ocDueDay ? ocPeriod : ''}</span>
     <div class="rc-amt">${fmt(otherCharges)}</div>
   </div>
   <div class="rogers-charge-row" style="border-top:2px solid var(--border);margin-top:6px;padding-top:8px;font-weight:700">
