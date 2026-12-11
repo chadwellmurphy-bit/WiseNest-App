@@ -4265,7 +4265,7 @@ function _ucItemName(x, fb) {
 const _UC_FIELD_LABELS = { currentBalance: 'current balance', currentBalanceAsOf: 'balance date', due: 'due day',
   source: 'paid from', category: 'category', amount: 'amount', name: 'name', freq: 'frequency', rate: 'rate',
   balance: 'balance', value: 'value', payment: 'payment', status: 'status', client: 'client', day: 'day',
-  rewardsEnabled: 'rewards', rewardsMode: 'rewards payout', rewardsAppliesTo: 'cash back applied to',
+  rewardsEnabled: 'rewards', rewardsMode: 'rewards payout', rewardsAppliesTo: 'cash back applied to', rewardsSchedule: 'rewards setting by month',
   otherChargesAutoAdd: 'auto-add other charges', statementDayStart: 'statement start day', statementDayEnd: 'statement end day' };
 function _ucFieldChanges(a, b) {
   const keys = Object.keys(a || {}).concat(Object.keys(b || {})).filter((k, i, arr) => arr.indexOf(k) === i && !_UC_SKIP_FIELDS[k]);
@@ -10759,13 +10759,14 @@ function buildPaymentMap(yr, mo) {
     // its linked bill (below), so don't list it a second time.
     if (item.ccCashBack) {
       const cbCard = creditCards.find(c => c.id === item.ccCashBackCard);
-      if (cbCard && cbCard.rewardsAppliesTo && budget.expenses.some(e => e.id === cbCard.rewardsAppliesTo)) return;
+      const cbTo = cbCard && cardRewardsAppliesTo(cbCard, yr, mo);
+      if (cbTo && budget.expenses.some(e => e.id === cbTo)) return;
     }
     let amt = getExpenseAmountForMonth(item.id, yr, mo);
     // Apply a card's rewards redemption to its designated expense so the calendar
     // shows the net amount actually owing, matching the credit card page.
     let appliedCashBack = 0;
-    const rwCard = creditCards.find(c => cardHasRewards(c) && !cardRewardsAccrue(c) && c.rewardsAppliesTo === item.id);
+    const rwCard = creditCards.find(c => cardHasRewards(c) && !cardRewardsAccrue(c, yr, mo) && cardRewardsAppliesTo(c, yr, mo) === item.id);
     if (rwCard) {
       const cashBack = getCardRewards(rwCard.id, yr, mo);
       if (cashBack > 0) { appliedCashBack = Math.min(cashBack, amt); amt = Math.max(0, amt - cashBack); }
@@ -11951,8 +11952,25 @@ function setCardRewards(cardId, val) {
 
 // Is this card's reward paid out later (e.g. once a year) rather than redeemed
 // against the balance each month? Those rewards are tracked only.
-function cardRewardsAccrue(card) {
-  return !!(card && card.rewardsEnabled && card.rewardsMode === 'accrued');
+// The rewards setting can change over time (e.g. Rogers switching how cash back
+// is redeemed). card.rewardsSchedule = [{ yr, mo, mode, appliesTo }] lists each
+// setting and the month it starts, so earlier months keep the old behaviour.
+function cardRewardsSetting(card, yr, mo) {
+  if (yr === undefined) { yr = calYear; mo = calMonth; }
+  const sch = card && card.rewardsSchedule;
+  if (sch && sch.length) {
+    const v = monthVal(yr, mo);
+    let cur = sch[0];
+    sch.forEach(e => { if (monthVal(e.yr, e.mo) <= v) cur = e; });
+    return { mode: cur.mode, appliesTo: cur.appliesTo || '' };
+  }
+  return { mode: card ? card.rewardsMode : '', appliesTo: (card && card.rewardsAppliesTo) || '' };
+}
+function cardRewardsAppliesTo(card, yr, mo) {
+  return (card && card.rewardsEnabled) ? cardRewardsSetting(card, yr, mo).appliesTo : '';
+}
+function cardRewardsAccrue(card, yr, mo) {
+  return !!(card && card.rewardsEnabled && cardRewardsSetting(card, yr, mo).mode === 'accrued');
 }
 
 // Rewards earned on this card from January through the given month
@@ -11965,7 +11983,7 @@ function cardRewardsYTD(card, yr, uptoMo) {
 // Convenience: rewards that REDUCE what's owed this month (0 when disabled or
 // when the card only accrues rewards for a later payout)
 function cardRewardsFor(card, yr, mo) {
-  return (cardHasRewards(card) && !cardRewardsAccrue(card)) ? getCardRewards(card.id, yr, mo) : 0;
+  return (cardHasRewards(card) && !cardRewardsAccrue(card, yr, mo)) ? getCardRewards(card.id, yr, mo) : 0;
 }
 
 function escHtml(s) {
@@ -12097,7 +12115,7 @@ function buildChargesInnerHtml(card) {
     const dueTxt = item.due ? 'Due ' + item.due : '';
     const dueDay = parseDueDays(item.due)[0] || 0;
     const period = dueDay >= (card.statementDayStart||15) ? 'next stmt' : 'this stmt';
-    const isHm   = cardHasRewards(card) && card.rewardsAppliesTo === item.id;
+    const isHm   = cardHasRewards(card) && cardRewardsAppliesTo(card, yr, mo) === item.id;
     const dispAmt = isHm && cashBack > 0 ? Math.max(0, item.amount - cashBack) : item.amount;
     const cbBadge = isHm && cashBack > 0 ? ` <span style="font-size:0.75em;background:var(--accent);color:#111;border-radius:3px;padding:1px 5px;font-family:var(--font-mono)">−${fmt(cashBack)} cash back</span>` : '';
     const amtHtml = isHm && cashBack > 0
@@ -12389,7 +12407,7 @@ function openRewardsBreakdown() {
     const ytd = cardRewardsYTD(c, yr, mo);
     total += ytd;
     const kind = cardRewardsLabel(c) === 'points' ? 'Points' : 'Cash back';
-    const how = cardRewardsAccrue(c) ? 'paid out yearly, not yet applied' : 'redeemed against the balance';
+    const how = cardRewardsAccrue(c) ? 'tracked only' : 'applied to the bill';
     let months = '';
     for (let m = 0; m <= mo; m++) {
       const v = getCardRewards(c.id, yr, m) || 0;
@@ -14036,8 +14054,9 @@ function cardRewardsSubText(card) {
     return 'Earned this month &middot; $' + ytd.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
       ' so far in ' + calYear + ' &middot; paid out yearly';
   }
-  const t = card.rewardsAppliesTo ? budget.expenses.find(e => e.id === card.rewardsAppliesTo) : null;
-  return t ? 'Applied to ' + escapeHtml(t.name) + ' this month' : 'Redeemed this month';
+  const to = cardRewardsAppliesTo(card, calYear, calMonth);
+  const t = to ? budget.expenses.find(e => e.id === to) : null;
+  return t ? 'Applied to ' + escapeHtml(t.name) + ' this month' : 'Credited on this month\u2019s bill';
 }
 
 // ── Cash back → Money Out ──
@@ -14161,13 +14180,42 @@ function onCardRewardsToggle() {
   const box = document.getElementById('add-card-rewards-fields');
   if (box) box.style.display = on ? '' : 'none';
   const modeSel = document.getElementById('add-card-rewards-mode');
-  const accrued = modeSel && modeSel.value === 'accrued';
-  const wrap = document.getElementById('add-card-rewards-applies-wrap');
-  if (wrap) wrap.style.display = accrued ? 'none' : '';
+  const v = modeSel ? modeSel.value : 'redeemed';
   const hint = document.getElementById('add-card-rewards-mode-hint');
-  if (hint) hint.textContent = accrued
-    ? 'Log what you earn each month. It builds a running yearly total and does not reduce your balance or Money Out.'
-    : 'Each month\u2019s redemption is credited in Money Out and lowers what you owe.';
+  let txt = v === 'accrued'
+    ? 'Log what you earn each month. It builds a yearly total and doesn\u2019t change your bill or Money Out.'
+    : v === 'redeemed'
+      ? 'Each month\u2019s cash back comes off the card bill and shows in Money Out as a minus credit.'
+      : 'The old setting: cash back is taken off this one bill.';
+  // Editing: a change starts in the month being viewed; earlier months keep theirs
+  if (_editCardId !== null) {
+    const card = creditCards.find(c => c.id === _editCardId);
+    if (card && card.rewardsEnabled && _rewardsFormValue(card) !== v)
+      txt += ' Starts ' + MONTHS[calMonth] + ' ' + calYear + '; earlier months stay as they were.';
+  }
+  if (hint) hint.textContent = txt;
+}
+
+// What the "How it's used" select should show for a card in the viewed month
+function _rewardsFormValue(card) {
+  const st = cardRewardsSetting(card, calYear, calMonth);
+  if (st.mode === 'accrued') return 'accrued';
+  return st.appliesTo && budget.expenses.some(e => e.id === st.appliesTo) ? 'legacy' : 'redeemed';
+}
+function _setRewardsModeSelect(card) {
+  const sel = document.getElementById('add-card-rewards-mode');
+  if (!sel) return;
+  const old = sel.querySelector('option[value=legacy]');
+  if (old) old.remove();
+  const val = card && card.rewardsEnabled ? _rewardsFormValue(card) : 'redeemed';
+  if (val === 'legacy') {
+    const st = cardRewardsSetting(card, calYear, calMonth);
+    const t = budget.expenses.find(e => e.id === st.appliesTo);
+    const o = document.createElement('option');
+    o.value = 'legacy'; o.textContent = 'Taken off ' + (t ? t.name : 'a bill') + ' (old setting)';
+    sel.appendChild(o);
+  }
+  sel.value = val;
 }
 
 // Populate the "apply to bill" dropdown with expenses charged to this card
@@ -14224,7 +14272,7 @@ function openAddCardModal() {
   clearCardLogo();
   document.getElementById('add-card-rewards').checked = false;
   document.getElementById('add-card-rewards-type').value = 'cashback';
-  document.getElementById('add-card-rewards-mode').value = 'redeemed';
+  _setRewardsModeSelect(null);
   populateRewardsAppliesTo(null, '');
   onCardRewardsToggle();
   document.getElementById('add-card-delete-btn').style.display = 'none';
@@ -14246,7 +14294,8 @@ function openEditCardModal(cardId) {
   showCardLogoPreview(cardModalLogoData);
   document.getElementById('add-card-rewards').checked = !!card.rewardsEnabled;
   document.getElementById('add-card-rewards-type').value = card.rewardsType || 'cashback';
-  document.getElementById('add-card-rewards-mode').value = card.rewardsMode === 'accrued' ? 'accrued' : 'redeemed';
+  _editCardId = card.id;
+  _setRewardsModeSelect(card);
   populateRewardsAppliesTo(card, card.rewardsAppliesTo || '');
   onCardRewardsToggle();
   document.getElementById('add-card-delete-btn').style.display = '';
@@ -14268,8 +14317,9 @@ function saveAddCardModal() {
   const bal    = balRaw !== '' ? parseFloat(balRaw) : undefined;
   const rewardsEnabled   = document.getElementById('add-card-rewards').checked;
   const rewardsType      = document.getElementById('add-card-rewards-type').value || 'cashback';
-  const rewardsMode      = document.getElementById('add-card-rewards-mode').value === 'accrued' ? 'accrued' : 'redeemed';
-  const rewardsAppliesTo = rewardsMode === 'accrued' ? '' : (document.getElementById('add-card-rewards-applies').value || '');
+  const _rv = document.getElementById('add-card-rewards-mode').value;
+  const rewardsMode      = _rv === 'accrued' ? 'accrued' : 'redeemed';
+  let   rewardsAppliesTo = '';
   if (!name) { document.getElementById('add-card-name').focus(); return; }
   pushUndo();
 
@@ -14282,11 +14332,28 @@ function saveAddCardModal() {
       card.statementDayStart = stmtStart;
       card.statementDayEnd   = stmtEnd;
       if (cardModalLogoData) card.logo = cardModalLogoData; else delete card.logo;
-      card.rewardsEnabled    = rewardsEnabled;
       card.rewardsType       = rewardsType;
-      card.rewardsAppliesTo  = rewardsAppliesTo;
-      card.rewardsMode       = rewardsMode;
-      if (rewardsEnabled && rewardsMode !== 'accrued') syncAllCashBackExpenses(card.id);
+      if (_rv === 'legacy') {
+        // unchanged old setting — keep it as it is
+      } else if (!card.rewardsEnabled || !rewardsEnabled) {
+        card.rewardsMode = rewardsMode; card.rewardsAppliesTo = rewardsAppliesTo;
+        delete card.rewardsSchedule;
+      } else {
+        const now = cardRewardsSetting(card, calYear, calMonth);
+        if (now.mode !== rewardsMode || (now.appliesTo || '') !== rewardsAppliesTo) {
+          // Record the change from the viewed month on; earlier months keep the old setting
+          const sch = (card.rewardsSchedule && card.rewardsSchedule.length) ? card.rewardsSchedule
+            : [{ yr: 0, mo: 0, mode: card.rewardsMode || 'redeemed', appliesTo: card.rewardsAppliesTo || '' }];
+          const v = monthVal(calYear, calMonth);
+          card.rewardsSchedule = sch.filter(e => monthVal(e.yr, e.mo) < v)
+            .concat([{ yr: calYear, mo: calMonth, mode: rewardsMode, appliesTo: rewardsAppliesTo }]);
+          const last = card.rewardsSchedule[card.rewardsSchedule.length - 1];
+          card.rewardsMode = last.mode; card.rewardsAppliesTo = last.appliesTo;
+        }
+      }
+      card.rewardsEnabled    = rewardsEnabled;
+      const anyRedeemed = rewardsEnabled && (card.rewardsSchedule ? card.rewardsSchedule.some(e => e.mode !== 'accrued') : card.rewardsMode !== 'accrued');
+      if (anyRedeemed) syncAllCashBackExpenses(card.id);
       else removeCashBackExpense(card.id);
       if (card.otherChargesAutoAdd) syncAllOtherChargesExpenses(card.id);
       if (balRaw !== '' && !isNaN(bal)) {
@@ -15409,14 +15476,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         </select>
       </div>
       <div class="form-field">
-        <label>How it's paid out</label>
+        <label>How it's used</label>
         <select id="add-card-rewards-mode" onchange="onCardRewardsToggle()" style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:var(--font-sans);font-size:1.0em;padding:10px 12px;-webkit-appearance:none">
-          <option value="redeemed">Redeemed against the balance monthly</option>
-          <option value="accrued">Paid out later (e.g. yearly) &mdash; just track it</option>
+          <option value="accrued">None &mdash; just track it</option>
+          <option value="redeemed">Apply to bill</option>
         </select>
         <div id="add-card-rewards-mode-hint" style="font-size:0.7857em;color:var(--muted);font-family:var(--font-mono);margin-top:6px"></div>
       </div>
-      <div class="form-field" id="add-card-rewards-applies-wrap">
+      <div class="form-field" id="add-card-rewards-applies-wrap" style="display:none">
         <label>Apply to bill <span style="color:var(--muted);font-size:0.85em">optional</span></label>
         <select id="add-card-rewards-applies" style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:var(--font-sans);font-size:1.0em;padding:10px 12px;-webkit-appearance:none"></select>
         <div style="font-size:0.7857em;color:var(--muted);font-family:var(--font-mono);margin-top:6px">Rewards are deducted from this bill, so you see the net amount owing.</div>
