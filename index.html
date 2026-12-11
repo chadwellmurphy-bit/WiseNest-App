@@ -6599,7 +6599,7 @@ function renderExpenses() {
       let av, bv;
       if (expSortCol === 'name')     { av = a.name.toLowerCase(); bv = b.name.toLowerCase(); }
       if (expSortCol === 'category') { av = getExpenseCategoryForMonth(a.id,calYear,calMonth).toLowerCase(); bv = getExpenseCategoryForMonth(b.id,calYear,calMonth).toLowerCase(); }
-      if (expSortCol === 'due')      { av = parseInt(getExpenseDueForMonth(a.id,calYear,calMonth))||99; bv = parseInt(getExpenseDueForMonth(b.id,calYear,calMonth))||99; }
+      if (expSortCol === 'due')      { av = isCardSourced(a.id,calYear,calMonth) ? 99 : (parseInt(getExpenseDueForMonth(a.id,calYear,calMonth))||99); bv = isCardSourced(b.id,calYear,calMonth) ? 99 : (parseInt(getExpenseDueForMonth(b.id,calYear,calMonth))||99); }
       if (expSortCol === 'source')   { av = (getExpenseSourceForMonth(a.id,calYear,calMonth)||'').toLowerCase(); bv = (getExpenseSourceForMonth(b.id,calYear,calMonth)||'').toLowerCase(); }
       if (expSortCol === 'amount')   { av = getExpenseAmount(a.id); bv = getExpenseAmount(b.id); }
       if (av < bv) return -expSortDir;
@@ -6635,10 +6635,12 @@ function renderExpenses() {
       if (calYear > item.endYr || (calYear === item.endYr && calMonth > item.endMo)) return '';
     }
     const amt      = getExpenseAmountForMonth(item.id, calYear, calMonth);
-    const due      = getExpenseDueForMonth(item.id, calYear, calMonth);
+    const dueRaw   = getExpenseDueForMonth(item.id, calYear, calMonth);
     const source   = getExpenseSourceForMonth(item.id, calYear, calMonth);
     const category = getExpenseCategoryForMonth(item.id, calYear, calMonth);
     const manual   = getExpenseManualForMonth(item.id, calYear, calMonth);
+    const onCard = !!cardForSource(source);
+    const due = onCard ? '' : dueRaw;
     const dueNum = parseInt(due);
     const soon = dueNum && appSettings.dueSoonEnabled !== false && (appSettings.dueSoon > 0) && Math.abs(dueNum - today) <= appSettings.dueSoon;
     const logoSrc = source ? LOGOS[source] : null;
@@ -7503,6 +7505,7 @@ function upcomingPayments(horizon) {
       if (e.ccOtherCharges || e.ccCashBack) return;
       if (e.startYr !== undefined && (yr < e.startYr || (yr === e.startYr && mo < e.startMo))) return;
       if (e.endYr !== undefined && (yr > e.endYr || (yr === e.endYr && mo > e.endMo))) return;
+      if (isCardSourced(e.id, yr, mo)) return;
       const amt = getExpenseAmountForMonth(e.id, yr, mo);
       if (!(amt > 0)) return;
       let d = ovr[e.id] !== undefined ? ovr[e.id] : parseDueDays(getExpenseDueForMonth(e.id, yr, mo))[0];
@@ -8152,10 +8155,22 @@ function cardPaymentDefaultDate(card, yr, mo) {
   return _localYMD(d);
 }
 function ccPaymentKey(cardId, yr, mo) { return cardId + '-' + yr + '-' + mo; }
+// A statement payment counts once it's marked paid. Older records (made
+// automatically before the Paid toggle existed) count once their date has passed.
 function getCardPayment(card, yr, mo) {
   const rec = ccPayments[ccPaymentKey(card.id, yr, mo)];
-  if (!rec || !rec.acct) return null;
-  return { acct: rec.acct, date: rec.date || cardPaymentDefaultDate(card, yr, mo) };
+  if (!rec) return null;
+  const date = rec.date || cardPaymentDefaultDate(card, yr, mo);
+  if (rec.paid === undefined) {
+    if (!rec.acct) return null;
+    const d = _ymdToDate(date);
+    if (!d || d > _todayDate()) return null;
+  } else if (!rec.paid) return null;
+  return { acct: rec.acct || '', date };
+}
+// Is this money-out item charged to a credit card?
+function isCardSourced(itemId, yr, mo) {
+  return !!cardForSource(getExpenseSourceForMonth(itemId, yr, mo));
 }
 
 // Card payments landing in a given month, from any account: [{ card, stmtYr, stmtMo, acct, date, amount }]
@@ -10755,6 +10770,8 @@ function buildPaymentMap(yr, mo) {
   budget.expenses.forEach(item => {
     if (item.startYr !== undefined && (yr < item.startYr || (yr === item.startYr && mo < item.startMo))) return;
     if (item.endYr !== undefined && (yr > item.endYr || (yr === item.endYr && mo > item.endMo))) return;
+    // Charged to a credit card: shown once, as the statement payment (below)
+    if (isCardSourced(item.id, yr, mo)) return;
     // The cash-back credit line already shows on the calendar as the reduction on
     // its linked bill (below), so don't list it a second time.
     if (item.ccCashBack) {
@@ -10803,6 +10820,12 @@ function buildPaymentMap(yr, mo) {
       map[d].push({ id:item.id, name:item.name, amount:amt, defaultAmt, source:null, category:'Income', overridden:isEdited, type:'income', payIdx:idx });
     });
   });
+  // Paid credit card statements (recurring bills + other charges, as one)
+  cardPaymentsInMonth(yr, mo).forEach(p => {
+    if (!map[p.day]) map[p.day] = [];
+    map[p.day].push({ id: 'ccpay:' + p.card.id, name: p.card.name + ' \u2014 ' + MONTHS[p.stmtMo] + ' statement', amount: p.amount,
+      source: cardSourceKey(p.card), category: 'Credit card', type: 'cardpay', cardId: p.card.id });
+  });
   return map;
 }
 
@@ -10812,11 +10835,6 @@ function buildPaymentMap(yr, mo) {
 function buildMovementMap(yr, mo) {
   const map = {};
   const add = (d, x) => { (map[d] = map[d] || []).push(x); };
-  cardPaymentsInMonth(yr, mo).forEach(p => {
-    const a = bankAccounts.find(b => b.id === p.acct);
-    add(p.day, { kind: 'card', name: p.card.name + ' payment', amount: p.amount,
-      detail: (a ? 'from ' + a.name + ' · ' : '') + MONTHS[p.stmtMo] + ' statement', ref: { id: p.card.id } });
-  });
   transfersInMonth(yr, mo).forEach(({ t, day }) => {
     add(day, { kind: 'transfer', name: 'Transfer', amount: t.amount,
       detail: transferEndLabel(t.from) + ' → ' + transferEndLabel(t.to) + (t.note ? ' · ' + t.note : ''), ref: { id: t.id } });
@@ -10900,6 +10918,8 @@ function buildDayDetailHTML(yr, mo, day, showBack) {
         : fmtMoney(x.amount);
       const editBtn = isIncome
         ? '<button data-yr="'+yr+'" data-mo="'+mo+'" data-id="'+x.id+'" data-idx="'+x.payIdx+'" data-amt="'+x.amount+'" onclick="openEditPay(+this.dataset.yr,+this.dataset.mo,this.dataset.id,+this.dataset.idx,+this.dataset.amt)" title="Edit" style="background:var(--surface2);border:1px solid var(--border);color:var(--muted);border-radius:6px;padding:5px 7px;line-height:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5a2.121 2.121 0 0 1 3 3L5 15H1v-4L11.5 2.5z"/></svg></button>'
+        : x.type === 'cardpay'
+        ? '<button onclick="navTo(\'creditcards\');if(!ccOpenSet().has(\''+x.cardId+'\'))setTimeout(function(){ccToggleCard(\''+x.cardId+'\')},50)" title="Open card" style="background:var(--surface2);border:1px solid var(--border);color:var(--muted);border-radius:6px;padding:5px 7px;line-height:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg></button>'
         : '<button data-id="'+x.id+'" onclick="calEditExpense(this.dataset.id)" title="Edit" style="background:var(--surface2);border:1px solid var(--border);color:var(--muted);border-radius:6px;padding:5px 7px;line-height:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5a2.121 2.121 0 0 1 3 3L5 15H1v-4L11.5 2.5z"/></svg></button>';
       out += '<div class="cal-day-row">' + dot + logo
         + '<div style="flex:1"><div class="cal-day-name">' + x.name + (isIncome ? ' <span style="font-size:0.7143em;color:var(--income-green)">INCOME</span>' : '') + editedBadge + manualBadge + cashBackBadge + '</div>' + defaultNote + '</div>'
@@ -12029,20 +12049,70 @@ function setCCActual(cardId, yr, mo, val) {
 // shows as one transaction in that account (bills + other charges, as one).
 function cardPayRowHtml(card, yr, mo) {
   if (getCCActual(card.id, yr, mo) === null) return '';
-  if (!bankAccounts.length) return '<div style="margin-top:10px;font-size:0.75em;color:var(--muted);font-family:var(--font-mono)">Add a bank account to track which account pays this card.</div>';
   const pay = getCardPayment(card, yr, mo);
-  const sel = pay ? pay.acct : '';
-  let opts = '<option value="">Not tracked</option>';
-  bankAccounts.filter(a => accountOpenIn(a, yr, mo) || a.id === sel).forEach(a => { opts += '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' + escHtml(a.name) + '</option>'; });
-  const date = pay ? pay.date : cardPaymentDefaultDate(card, yr, mo);
-  const st = 'background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--font-mono);font-size:0.8em;padding:5px 8px';
-  return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:0.8em;color:var(--muted)">' +
-    '<span>Paid from</span>' +
-    '<select style="' + st + '" onchange="setCardPayment(\'' + card.id + '\',' + yr + ',' + mo + ',this.value,null)">' + opts + '</select>' +
-    '<span>on</span>' +
-    '<input type="date" value="' + date + '" style="' + st + '"' + (sel ? '' : ' disabled') +
-      ' onchange="setCardPayment(\'' + card.id + '\',' + yr + ',' + mo + ',null,this.value)">' +
+  const a = pay && pay.acct ? bankAccounts.find(b => b.id === pay.acct) : null;
+  const d = pay ? _ymdToDate(pay.date) : null;
+  const label = pay
+    ? '<span style="color:var(--income-green)">Paid ' + MONTHS[d.getMonth()] + ' ' + d.getDate() + (a ? ' from ' + escHtml(a.name) : '') + '</span>' +
+      ' <button onclick="openCardPaidModal(\'' + card.id + '\',' + yr + ',' + mo + ')" style="background:none;border:none;color:var(--accent2);cursor:pointer;font-size:1em;padding:0 2px;font-family:var(--font-mono)">edit</button>'
+    : '<span>Not paid yet</span>';
+  return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:0.8em;color:var(--muted);font-family:var(--font-mono)">' +
+    '<div>' + label + '</div>' +
+    '<label class="toggle" style="flex-shrink:0" title="Statement paid">' +
+      '<input type="checkbox"' + (pay ? ' checked' : '') + ' onchange="toggleCardPaid(\'' + card.id + '\',' + yr + ',' + mo + ',this)">' +
+      '<div class="toggle-track"></div></label>' +
     '</div>';
+}
+
+// ── Mark a statement paid (popup asks for the date and account) ──
+let _ccPaid = null;
+function toggleCardPaid(cardId, yr, mo, el) {
+  if (el.checked) { el.checked = false; openCardPaidModal(cardId, yr, mo); return; }
+  pushUndo();
+  delete ccPayments[ccPaymentKey(cardId, yr, mo)];
+  _afterCardPaidChange(cardId, yr, mo);
+}
+function openCardPaidModal(cardId, yr, mo) {
+  const card = creditCards.find(c => c.id === cardId);
+  if (!card) return;
+  _ccPaid = { cardId, yr, mo };
+  const pay = getCardPayment(card, yr, mo);
+  const amt = getCCActual(cardId, yr, mo) || 0;
+  document.getElementById('cc-paid-title').textContent = card.name + ' — ' + MONTHS[mo] + ' statement';
+  document.getElementById('cc-paid-amt').textContent = fmtCents(amt);
+  document.getElementById('cc-paid-date').value = pay ? pay.date : _localYMD(_todayDate());
+  const sel = pay ? pay.acct : ((card.payFrom && bankAccounts.find(b => b.id === card.payFrom)) ? card.payFrom
+    : ((bankAccounts.find(b => b.type !== 'savings') || {}).id || ''));
+  let opts = '<option value="">Not tracked</option>';
+  bankAccounts.filter(b => accountOpenIn(b, yr, mo) || b.id === sel).forEach(b => {
+    opts += '<option value="' + b.id + '"' + (b.id === sel ? ' selected' : '') + '>' + escHtml(b.name) + '</option>';
+  });
+  const as = document.getElementById('cc-paid-acct');
+  as.innerHTML = opts; as.value = sel || '';
+  document.getElementById('cc-paid-modal').classList.add('open');
+}
+function closeCardPaidModal(e) {
+  if (e && e.target !== document.getElementById('cc-paid-modal')) return;
+  document.getElementById('cc-paid-modal').classList.remove('open');
+}
+function saveCardPaid() {
+  if (!_ccPaid) return;
+  const date = document.getElementById('cc-paid-date').value;
+  if (!date) { document.getElementById('cc-paid-date').focus(); return; }
+  const acct = document.getElementById('cc-paid-acct').value || '';
+  const card = creditCards.find(c => c.id === _ccPaid.cardId);
+  pushUndo();
+  ccPayments[ccPaymentKey(_ccPaid.cardId, _ccPaid.yr, _ccPaid.mo)] = { acct, date, paid: true };
+  if (card) card.payFrom = acct;
+  document.getElementById('cc-paid-modal').classList.remove('open');
+  _afterCardPaidChange(_ccPaid.cardId, _ccPaid.yr, _ccPaid.mo);
+}
+function _afterCardPaidChange(cardId, yr, mo) {
+  const card = creditCards.find(c => c.id === cardId);
+  const row = document.getElementById('cc-pay-row-' + cardId);
+  if (row && card) row.innerHTML = cardPayRowHtml(card, yr, mo);
+  if (typeof renderBankAccounts === 'function') renderBankAccounts();
+  renderCalendar(); updateSummary();
 }
 
 function setCardPayment(cardId, yr, mo, acctId, date) {
@@ -12065,6 +12135,7 @@ function setCardPayment(cardId, yr, mo, acctId, date) {
 function _ensureCardPayment(card, yr, mo) {
   const k = ccPaymentKey(card.id, yr, mo);
   if (getCCActual(card.id, yr, mo) === null) return;
+  return;   // payments are now recorded with the Paid toggle
   if (ccPayments[k]) return;
   if (card.payFrom === '') return;            // user chose "Not tracked" before
   const acct = (card.payFrom && bankAccounts.find(a => a.id === card.payFrom)) || bankAccounts.find(a => a.type !== 'savings');
@@ -15036,6 +15107,21 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div id="invest-close-area"></div>
       <button onclick="investDeleteFromModal()" style="width:100%;padding:10px;background:transparent;border:1px solid rgba(255,91,122,.35);color:var(--expense-red);border-radius:8px;font-family:var(--font-sans);font-size:0.9286em;cursor:pointer">Delete investment</button>
       <div style="font-size:0.75em;color:var(--muted);margin-top:6px;text-align:center">Delete erases every month. To keep its history, close it instead.</div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="cc-paid-modal" onclick="closeCardPaidModal(event)">
+  <div class="modal" style="max-width:400px">
+    <h2 style="margin:0 0 4px">Statement paid</h2>
+    <div id="cc-paid-title" style="font-size:0.85em;color:var(--muted)"></div>
+    <div id="cc-paid-amt" style="font-family:var(--font-serif);font-size:1.8em;margin:10px 0 6px"></div>
+    <div class="form-field"><label>Paid on</label><input type="date" id="cc-paid-date"></div>
+    <div class="form-field"><label>Paid from</label><select id="cc-paid-acct" style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:var(--font-sans);font-size:1.0em;padding:10px 12px;-webkit-appearance:none"></select></div>
+    <div style="font-size:0.75em;color:var(--muted);line-height:1.5;margin-bottom:4px">The statement total (recurring bills + other charges) shows on the calendar on this date.</div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="saveCardPaid()">Confirm</button>
+      <button class="btn-secondary" onclick="closeCardPaidModal()">Cancel</button>
     </div>
   </div>
 </div>
