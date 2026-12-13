@@ -7804,10 +7804,13 @@ function updateSummary() {
   if (balSub) {
     const cardsWithData = (creditCards || []).filter(c => cardBalanceStatus(c, calYear, calMonth) !== 'estimate');
     if (cardsWithData.length) {
-      const baseExp = budget.expenses.reduce((s, e) =>
-        s + ((e.ccOtherCharges || e.ccCashBack) ? 0 : getExpenseAmountForMonth(e.id, calYear, calMonth)), 0);
-      const cardExtra = creditCards.reduce((s, c) => s + cardDiscretionarySpend(c, calYear, calMonth), 0);
-      const proj = totalIncome - baseExp - cardExtra;
+      // Money Left Over already includes any "Other charges" lines in Money Out
+      // (and cash back credits), so only the rest of each card's other spending comes off.
+      const inMoneyOut = c => budget.expenses
+        .filter(e => e.ccOtherCharges && getExpenseSourceForMonth(e.id, calYear, calMonth) === cardSourceKey(c))
+        .reduce((t, e) => t + Math.max(0, getExpenseAmountForMonth(e.id, calYear, calMonth) || 0), 0);
+      const cardExtra = creditCards.reduce((s, c) => s + Math.max(0, cardDiscretionarySpend(c, calYear, calMonth) - inMoneyOut(c)), 0);
+      const proj = bal - cardExtra;
       balSub.innerHTML = 'With card spending: <span style="color:' + (proj < 0 ? 'var(--expense-red)' : 'var(--accent)') + '">' +
         (proj < 0 ? '-' : '') + fmt(Math.abs(proj)) + '</span>';
       balSub.title = 'Money left over after ' + fmt(cardExtra) + ' of credit card spending beyond your recurring bills';
@@ -12368,8 +12371,9 @@ function _cardEffectiveRecurring(card, yr, mo) {
 // Spending on a card beyond its recurring bills (only known once a statement is entered)
 function cardDiscretionarySpend(card, yr, mo) {
   if (cardBalanceStatus(card, yr, mo) === 'current') {
+    // The current balance includes this statement's recurring bills
     const pr = cardProjection(card, yr, mo);
-    return Math.max(0, pr.balance - pr.posted);
+    return Math.max(0, pr.balance - _cardEffectiveRecurring(card, yr, mo).recurringTotal);
   }
   return Math.max(0, cardStatementBalance(card, yr, mo) - _cardEffectiveRecurring(card, yr, mo).effectiveRecurring);
 }
@@ -12621,7 +12625,7 @@ function cardStatementBalance(card, yr, mo) {
 
 function _otherSubText(card, yr, mo) {
   const st = cardBalanceStatus(card, yr, mo);
-  return st === 'final' ? 'beyond recurring' : st === 'current' ? 'so far, beyond bills charged' : 'enter a current balance';
+  return st === 'final' ? 'beyond recurring' : st === 'current' ? 'balance minus recurring' : 'enter a current balance';
 }
 
 // Sub-line for a card's balance tile
@@ -12641,9 +12645,9 @@ function cardProjectionHtml(card, yr, mo) {
   }
   const proj = cardProjection(card, yr, mo);
   if (proj) {
-    return 'Counting <span style="color:var(--text);font-weight:600">' + fmt(proj.balance) + '</span> so far this statement' +
-      (proj.upcoming > 0 ? '<br>' + fmt(proj.upcoming) + ' in recurring bills still to come' : '') +
-      ' &middot; ' + proj.remainingDays + ' day' + (proj.remainingDays === 1 ? '' : 's') + ' left';
+    const rec = _cardEffectiveRecurring(card, yr, mo).recurringTotal;
+    return fmt(rec) + ' recurring bills + <span style="color:var(--text);font-weight:600">' + fmt(cardDiscretionarySpend(card, yr, mo)) + '</span> other spending' +
+      ' &middot; ' + proj.remainingDays + ' day' + (proj.remainingDays === 1 ? '' : 's') + ' left in this statement';
   }
   if (card.currentBalance !== undefined && card.currentBalanceAsOf) {
     return 'Balance from ' + fmtAsOf(card.currentBalanceAsOf) + ' is outside this statement period';
