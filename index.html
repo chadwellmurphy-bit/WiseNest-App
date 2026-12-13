@@ -2102,7 +2102,7 @@
     .rogers-meters { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 600px) {
-    #cc-overview .cc-ov-tiles:not(.four) .rogers-meter:last-child, .cc-card .rogers-meter:last-child { grid-column: span 2; }
+    #cc-overview .cc-ov-tiles:not(.four):not(.two) .rogers-meter:last-child, .cc-card .rogers-meter:last-child { grid-column: span 2; }
   }
   .rogers-meter {
     background: var(--surface2);
@@ -12199,9 +12199,8 @@ function buildChargesInnerHtml(card) {
   }).join('');
 
   html += `<div class="rogers-charge-row" style="border-top:1px solid var(--border);margin-top:6px;padding-top:8px;font-weight:600">
-    <div class="rc-name" style="color:var(--muted);font-size:0.9em">Net recurring${cashBack>0?' (after cash back)':''}</div>
-    <div></div><div></div>
-    <div class="rc-amt">${fmt(effectiveRecurring)}</div>
+    <div class="rc-name" style="color:var(--muted);font-size:0.9em">Recurring total</div>
+    <div class="rc-amt">${fmt(recurringTotal)}</div>
   </div>`;
 
   html += buildOtherChargesRows(card, _actual, effectiveRecurring, cashBack);
@@ -12242,6 +12241,10 @@ function buildOtherChargesRows(card, _actual, effectiveRecurring, cashBack) {
     </div>
     <div class="rc-amt">${fmt(otherCharges)}</div>
   </div>
+  ${cashBack > 0 ? `<div class="rogers-charge-row">
+    <div class="rc-name">Cash back</div>
+    <div class="rc-amt" style="color:var(--income-green)">−${fmt(cashBack)}</div>
+  </div>` : ''}
   <div class="rogers-charge-row" style="border-top:2px solid var(--border);margin-top:6px;padding-top:8px;font-weight:700">
     <div class="rc-name">Total statement balance</div>
     <div></div><div></div>
@@ -12447,16 +12450,10 @@ function cardsOverviewInnerHtml(yr, mo) {
         '<div style="font-size:0.7em;color:var(--muted);font-family:var(--font-mono);margin-top:3px">earned Jan\u2013' + MONTHS[mo] + ' &rsaquo;</div></div>'
     : '';
   const tiles =
-    '<div class="rogers-meters cc-ov-tiles' + (rewardsTile ? ' four' : '') + '" style="padding:16px 20px 18px;margin-bottom:0">' +
-      '<div class="rogers-meter"><div class="rm-label">Card budget</div>' +
-        '<div class="rm-value">' + fmt(Math.max(0, o.budget)) + '</div>' +
-        '<div style="font-size:0.7em;color:var(--muted);font-family:var(--font-mono);margin-top:3px">' + (o.free < 0 ? '-' : '') + fmt(Math.abs(o.free)) + ' free + ' + fmt(o.totalRecurring) + ' card bills</div></div>' +
+    '<div class="rogers-meters cc-ov-tiles two" style="padding:16px 20px 18px;margin-bottom:0;grid-template-columns:repeat(' + (rewardsTile ? 2 : 1) + ',1fr)">' +
       '<div class="rogers-meter"><div class="rm-label">' + balLabel + '</div>' +
         '<div class="rm-value">' + fmt(o.totalBalance) + '</div>' +
         '<div style="font-size:0.7em;font-family:var(--font-mono);margin-top:3px">' + (nProj ? '<span style="color:var(--muted)">all cards</span>' : _ccChangeHtml(o.totalBalance, o.prevBalance, 'all cards this month')) + '</div></div>' +
-      '<div class="rogers-meter"><div class="rm-label">Budget balance</div>' +
-        '<div class="rm-value" style="color:' + (rem >= 0 ? 'var(--income-green)' : 'var(--expense-red)') + '">' + (rem >= 0 ? '+' : '-') + fmt(Math.abs(rem)) + '</div>' +
-        '<div style="font-size:0.7em;color:var(--muted);font-family:var(--font-mono);margin-top:3px">' + (rem >= 0 ? 'left to spend' : 'over budget') + (allFinal || nProj ? '' : ' (estimated)') + '</div></div>' +
       rewardsTile +
     '</div>';
   return tiles;
@@ -13686,7 +13683,7 @@ function renderCreditCardsPage() {
     html += '<div class="section" style="margin-bottom:20px" id="cc-overview">' +
       '<div class="section-header" style="cursor:default"><div class="section-title">' +
         '<div class="section-dot" style="background:var(--accent2)"></div>' +
-        (creditCards.length > 1 ? 'All cards' : 'Card budget') + '</div></div>' +
+        (creditCards.length > 1 ? 'All cards' : 'Overview') + '</div></div>' +
       '<div id="cc-overview-inner">' + cardsOverviewInnerHtml(calYear, calMonth) + '</div></div>';
   }
   html += '<div class="cc-grid' + (ccOpenSet().size ? ' has-open' : '') + '" id="cc-grid">';
@@ -13849,8 +13846,8 @@ function renderCreditCardsPage() {
           </div>
           <div class="rogers-meter">
             <div class="rm-label">Recurring</div>
-            <div class="rm-value">${fmt(effectiveRecurring)}</div>
-            <div class="rm-sub" style="font-size:0.7em;color:var(--muted);font-family:var(--font-mono);margin-top:3px">${cashBack > 0 ? 'bills, after cash back' : 'bills on this card'}</div>
+            <div class="rm-value">${fmt(recurringTotal)}</div>
+            <div class="rm-sub" style="font-size:0.7em;color:var(--muted);font-family:var(--font-mono);margin-top:3px">bills on this card</div>
           </div>
           <div class="rogers-meter">
             <div class="rm-label">Other spending</div>
@@ -14218,8 +14215,8 @@ function updateCardMetrics(cardId) {
   const prevMo = mo === 0 ? 11 : mo - 1, prevYr = mo === 0 ? yr - 1 : yr;
   if (val(0)) val(0).textContent = fmt(m.stmtBalance);
   if (sub(0)) sub(0).innerHTML = _cardBalanceSub(card, yr, mo, m.stmtBalance);
-  if (val(1)) val(1).textContent = fmt(m.effectiveRecurring);
-  if (sub(1)) sub(1).textContent = m.cashBack > 0 ? 'bills, after cash back' : 'bills on this card';
+  if (val(1)) val(1).textContent = fmt(m.recurringTotal);
+  if (sub(1)) sub(1).textContent = 'bills on this card';
   if (val(2)) val(2).textContent = fmt(cardDiscretionarySpend(card, yr, mo));
   if (sub(2)) sub(2).textContent = _otherSubText(card, yr, mo);
   const lab0 = tiles[0] && tiles[0].querySelector('.rm-label');
