@@ -8302,6 +8302,9 @@ function closeAcctModal() {
   _acctModalId = null;
   closeAcctUpcoming();
   document.getElementById('acct-modal').classList.remove('open');
+  // Refresh whatever is behind it so new deposits/payments show straight away
+  if (typeof renderBankAccounts === 'function') renderBankAccounts();
+  if (typeof renderBankSummary === 'function') renderBankSummary();
 }
 function acctModalOpen() {
   const m = document.getElementById('acct-modal');
