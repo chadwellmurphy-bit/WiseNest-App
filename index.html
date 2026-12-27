@@ -488,12 +488,16 @@
   .tax-kv { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:0.88em; }
   .tax-kv b { font-family:var(--font-mono); font-weight:500; white-space:nowrap; }
   .tax-inline-input { width:120px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:var(--font-mono); padding:6px 8px; text-align:right; }
+  .tax-other { background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+  .tax-other-head { font-size:0.8em; font-weight:500; }
+  .tax-other-head span { color:var(--muted); font-weight:400; }
   .tax-rrsp-src { font-size:0.76em; color:var(--muted); line-height:1.5; }
   .tax-rrsp-src b { color:var(--text); font-weight:500; }
   .tax-link { background:none; border:none; color:var(--accent2); cursor:pointer; font-size:1em; padding:0 2px; }
   .tax-actions { display:flex; gap:10px; margin:18px 0 8px; flex-wrap:wrap; }
   .tax-select { width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:var(--font-sans); font-size:1em; padding:10px 12px; -webkit-appearance:none; }
-  .tax-check { display:flex; align-items:center; gap:8px; font-size:0.9em; cursor:pointer; }
+  .tax-check, .form-field label.tax-check { display:flex; align-items:center; gap:10px; font-size:0.9em; cursor:pointer; text-transform:none; letter-spacing:normal; font-family:var(--font-sans); color:var(--text); margin:0; }
+  .tax-check input, .form-field .tax-check input { width:auto; margin:0; padding:0; flex-shrink:0; }
   .tax-del-btn { width:100%; margin-top:12px; padding:10px; background:transparent; border:1px solid rgba(255,91,122,.35); color:var(--expense-red); border-radius:8px; font-family:var(--font-sans); font-size:0.9em; cursor:pointer; }
   .tax-summary h3 { margin:14px 0 2px; font-size:1.05em; }
   .tax-summary h4 { margin:16px 0 4px; font-family:var(--font-mono); font-size:0.72em; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); font-weight:500; }
@@ -6449,6 +6453,23 @@ function ensureMonthDebts(yr, mo) {
   return monthlyDebts[k];
 }
 
+// Each month's snapshot lists investments by position. An investment added in
+// one month must also show in later months that already had a snapshot, so
+// carry any missing positions forward from the month before.
+function normalizeInvestSnapshots() {
+  const keys = Object.keys(monthlyInvests).filter(k => Array.isArray(monthlyInvests[k]))
+    .sort((a, b) => { const A = a.split('-').map(Number), B = b.split('-').map(Number); return (A[0] * 12 + A[1]) - (B[0] * 12 + B[1]); });
+  let prev = null;
+  keys.forEach(k => {
+    const snap = monthlyInvests[k];
+    if (prev) for (let i = 0; i < investments.length; i++) {
+      if (snap[i] == null && prev[i] != null) snap[i] = JSON.parse(JSON.stringify(prev[i]));
+    }
+    for (let i = 0; i < snap.length; i++) if (snap[i] === undefined) snap[i] = null;
+    prev = snap;
+  });
+}
+
 function ensureMonthInvests(yr, mo) {
   const k = monthKey(yr, mo);
   if (!monthlyInvests[k]) {
@@ -6965,7 +6986,7 @@ function investOpenIn(i, yr, mo) {
 }
 function investTotalFor(yr, mo) {
   const d = getInvestsForMonth(yr, mo);
-  return Array.isArray(d) ? d.reduce((s, inv, i) => s + (investOpenIn(i, yr, mo) ? (parseFloat(inv.value) || 0) : 0), 0) : 0;
+  return Array.isArray(d) ? d.reduce((s, inv, i) => s + (inv && investOpenIn(i, yr, mo) ? (parseFloat(inv.value) || 0) : 0), 0) : 0;
 }
 
 // Registered-plan contributions = Money Out items whose name (or category)
@@ -7118,7 +7139,8 @@ function renderInvestments() {
   const monthData = getInvestsForMonth(yr, mo);
   const prevMo = mo === 0 ? 11 : mo - 1, prevYr = mo === 0 ? yr - 1 : yr;
   const prevMonthData = getInvestsForMonth(prevYr, prevMo);
-  const open = monthData.map((inv, i) => ({ inv, i })).filter(x => investOpenIn(x.i, yr, mo));
+  normalizeInvestSnapshots();
+  const open = monthData.map((inv, i) => ({ inv, i })).filter(x => x.inv && investOpenIn(x.i, yr, mo));
   const total = open.reduce((t, x) => t + (parseFloat(x.inv.value) || 0), 0);
   if (typeof updateInvestTotal3mo === 'function') updateInvestTotal3mo();
 
@@ -7453,7 +7475,7 @@ function icShowMonth(m) {
   const yr = _icYear;
   const fullNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const data = getInvestsForMonth(yr, m);
-  const list = data.map((inv, i) => ({ name: inv.name, val: parseFloat(inv.value) || 0, i }))
+  const list = data.map((inv, i) => ({ name: inv ? inv.name : '', val: inv ? parseFloat(inv.value) || 0 : 0, i }))
     .filter(x => investOpenIn(x.i, yr, m) && x.val > 0).sort((a, b) => b.val - a.val);
   const total = investTotalFor(yr, m);
   const pm = m === 0 ? 11 : m - 1, py = m === 0 ? yr - 1 : yr;
@@ -7832,6 +7854,7 @@ function computeNetWorth(yr, mo) {
 }
 
 function updateSummary() {
+  if (typeof normalizeInvestSnapshots === "function") normalizeInvestSnapshots();
   if (typeof acctModalOpen === 'function' && acctModalOpen()) setTimeout(renderAcctModal, 0);
   const totalIncome = totalActualMonthlyIncome(calYear, calMonth);
   if (typeof updateBusinessBadge === 'function') updateBusinessBadge();
@@ -10069,7 +10092,11 @@ function saveInvestModal() {
     }
   } else {
     investments.push(obj);
-    ensureMonthInvests(calYear, calMonth).push({ ...obj });
+    const idx = investments.length - 1;
+    const snap = ensureMonthInvests(calYear, calMonth);
+    for (let i = snap.length; i < idx; i++) snap[i] = null;
+    snap[idx] = { ...obj };
+    normalizeInvestSnapshots();   // shows it in later months that already exist
   }
   document.getElementById('invest-modal').classList.remove('open');
   renderInvestments();
@@ -11729,10 +11756,13 @@ function taxRrspForReturn(person, yr) {
   const early = pick(investContribItems(yr + 1), new Date(yr, 11, 31, 23, 59), dlNext);
   const manual = yd.rrspManual.filter(x => { const d = _ymdToDate(x.date); return d && d > dl && d <= dlNext; });
   const sum = l => l.reduce((s, x) => s + (x.amt !== undefined ? x.amt : (parseFloat(x.amount) || 0)), 0);
-  const restOfYear = sum(late) + sum(manual.filter(x => _ymdToDate(x.date).getFullYear() === yr));
-  const first60 = sum(early) + sum(manual.filter(x => _ymdToDate(x.date).getFullYear() === yr + 1));
+  // "Other" contributions (e.g. a group RRSP through work), typed in from the receipts
+  const oRest = person.rrspOther ? (parseFloat(yd.rrspOtherRest) || 0) : 0;
+  const oFirst = person.rrspOther ? (parseFloat(yd.rrspOtherFirst60) || 0) : 0;
+  const restOfYear = sum(late) + sum(manual.filter(x => _ymdToDate(x.date).getFullYear() === yr)) + oRest;
+  const first60 = sum(early) + sum(manual.filter(x => _ymdToDate(x.date).getFullYear() === yr + 1)) + oFirst;
   const scheduled = late.concat(early).filter(x => !x.paid).reduce((s, x) => s + x.amt, 0);
-  return { restOfYear, first60, total: restOfYear + first60, scheduled, dl, dlNext };
+  return { restOfYear, first60, total: restOfYear + first60, scheduled, dl, dlNext, other: oRest + oFirst, oRest, oFirst };
 }
 
 function renderTaxPage() {
@@ -11810,17 +11840,20 @@ function renderTaxPage() {
     '<div class="tax-rrsp">' +
       '<div class="tax-kv"><span>' + _taxDayAfter(rr.dl) + ' \u2013 Dec 31, ' + yr + '</span><b>' + fmtCents(rr.restOfYear) + '</b></div>' +
       '<div class="tax-kv"><span>Jan 1 \u2013 ' + MONTHS[rr.dlNext.getMonth()] + ' ' + rr.dlNext.getDate() + ', ' + (yr + 1) + ' (first 60 days)</span><b>' + fmtCents(rr.first60) + '</b></div>' +
+      (person.rrspOther ?
+        '<div class="tax-other"><div class="tax-other-head">Other contributions <span>(e.g. group RRSP through work)</span></div>' +
+        '<div class="tax-kv"><span>' + _taxDayAfter(rr.dl) + ' \u2013 Dec 31, ' + yr + '</span><input type="number" inputmode="decimal" class="tax-inline-input" placeholder="0.00" value="' + (yd.rrspOtherRest !== undefined ? yd.rrspOtherRest : '') + '" onchange="taxSetRrspOther(\'rrspOtherRest\', this.value)"></div>' +
+        '<div class="tax-kv"><span>Jan 1 \u2013 ' + MONTHS[rr.dlNext.getMonth()] + ' ' + rr.dlNext.getDate() + ', ' + (yr + 1) + '</span><input type="number" inputmode="decimal" class="tax-inline-input" placeholder="0.00" value="' + (yd.rrspOtherFirst60 !== undefined ? yd.rrspOtherFirst60 : '') + '" onchange="taxSetRrspOther(\'rrspOtherFirst60\', this.value)"></div></div>' : '') +
       '<div class="tax-kv" style="border-top:1px solid var(--border);padding-top:8px"><span>Total for your ' + yr + ' return</span><b style="color:var(--invest-green)">' + fmtCents(rr.total) + '</b></div>' +
       '<div class="tax-kv"><span>RRSP deduction limit <span style="color:var(--muted)">(from your Notice of Assessment)</span></span>' +
         '<input type="number" inputmode="decimal" class="tax-inline-input" placeholder="0.00" value="' + (isNaN(limit) ? '' : limit) + '" onchange="taxSetRrspLimit(this.value)"></div>' +
       (!isNaN(limit) ? '<div class="tax-kv"><span>Room left</span><b style="color:' + (limit - rr.total < 0 ? 'var(--expense-red)' : 'var(--text)') + '">' + fmtCents(limit - rr.total) + (limit - rr.total < 0 ? ' over' : '') + '</b></div>' : '') +
       '<div class="tax-rrsp-src">' +
-        (rrItems.length ? 'Counted from Money Out: ' + (linked.length ? linked.map(e => '<b>' + escHtml(e.name) + '</b>').join(', ') : '<span style="color:var(--muted)">none linked</span>') +
+        (rrItems.length || person.rrspOther ? 'Counted from Money Out: ' + (linked.length ? linked.map(e => '<b>' + escHtml(e.name) + '</b>').join(', ') : '<span style="color:var(--muted)">none linked</span>') +
           ' <button class="tax-link" onclick="openTaxPersonModal(\'' + person.id + '\')">choose</button>' : 'No RRSP items in Money Out. Add lump sums below.') +
       '</div>' +
       (yd.rrspManual.length ? yd.rrspManual.map(x => '<div class="tax-row" onclick="openTaxEntryModal(\'rrsp\',\'' + x.id + '\')" style="cursor:pointer"><div class="tax-row-main"><div class="tax-row-name">' + escHtml(x.desc || 'RRSP contribution') + '</div><div class="tax-row-sub">' + _taxFmtDate(x.date) + (_ymdToDate(x.date) ? ', ' + _ymdToDate(x.date).getFullYear() : '') + '</div></div><div class="tax-row-amt">' + fmtCents(parseFloat(x.amount) || 0) + '</div></div>').join('') : '') +
-    '</div>' +
-    '<button class="add-btn" onclick="openTaxEntryModal(\'rrsp\')">+ Add a lump-sum contribution</button></div>';
+    '</div></div>';
 
   // ── Deductions & credits
   const cats = {};
@@ -11889,6 +11922,13 @@ function taxCopySlips() {
   prev.slips.forEach(s => yd.slips.push({ id: _taxId('slip'), code: s.code, label: s.label, issuer: s.issuer, amount: '', taxPaid: '', note: '', status: 'expected' }));
   _taxChanged();
 }
+function taxSetRrspOther(key, v) {
+  pushUndo();
+  const yd = _taxYD(taxYear, taxPersonId, true);
+  const n = parseFloat(v);
+  if (isNaN(n)) delete yd[key]; else yd[key] = n;
+  _taxChanged();
+}
 function taxSetRrspLimit(v) {
   pushUndo();
   const yd = _taxYD(taxYear, taxPersonId, true);
@@ -11912,8 +11952,8 @@ function openTaxPersonModal(id) {
   _taxPersonSeToggle();
   const rr = budget.expenses.filter(e => !e.ccOtherCharges && !e.ccCashBack && investContribType(e) === 'RRSP');
   const box = document.getElementById('tax-person-rrsp');
-  box.innerHTML = rr.length ? rr.map(e => '<label class="tax-check"><input type="checkbox" value="' + e.id + '"' + (p && (p.rrspItems || []).includes(e.id) ? ' checked' : '') + '> ' + escHtml(e.name) + '</label>').join('')
-    : '<div style="font-size:0.8em;color:var(--muted)">No Money Out items with RRSP in the name.</div>';
+  box.innerHTML = rr.map(e => '<label class="tax-check"><input type="checkbox" value="' + e.id + '"' + (p && (p.rrspItems || []).includes(e.id) ? ' checked' : '') + '> ' + escHtml(e.name) + '</label>').join('') +
+    '<label class="tax-check"><input type="checkbox" id="tax-person-rrsp-other"' + (p && p.rrspOther ? ' checked' : '') + '> Other <span style="color:var(--muted)">(enter amounts manually, e.g. group RRSP through work)</span></label>';
   document.getElementById('tax-person-del').style.display = p ? '' : 'none';
   document.getElementById('tax-person-modal').classList.add('open');
   setTimeout(() => document.getElementById('tax-person-name').focus(), 50);
@@ -11933,7 +11973,8 @@ function saveTaxPerson() {
     name, province: document.getElementById('tax-person-prov').value,
     selfEmployed: document.getElementById('tax-person-se').checked,
     bizName: document.getElementById('tax-person-biz').value.trim(),
-    rrspItems: [...document.querySelectorAll('#tax-person-rrsp input:checked')].map(i => i.value),
+    rrspItems: [...document.querySelectorAll('#tax-person-rrsp input:checked')].filter(i => i.id !== 'tax-person-rrsp-other').map(i => i.value),
+    rrspOther: document.getElementById('tax-person-rrsp-other').checked,
   };
   let p = _taxPersonEdit ? taxData.people.find(x => x.id === _taxPersonEdit) : null;
   if (p) Object.assign(p, rec);
@@ -12103,6 +12144,7 @@ function _taxSummaryHTML(person, yr) {
   h += '</table><h4>RRSP</h4><table>' +
     row(_taxDayAfter(rr.dl) + ' \u2013 Dec 31, ' + yr, fmtCents(rr.restOfYear)) +
     row('Jan 1 \u2013 ' + MONTHS[rr.dlNext.getMonth()] + ' ' + rr.dlNext.getDate() + ', ' + (yr + 1) + ' (first 60 days)', fmtCents(rr.first60)) +
+    (rr.other ? row('&nbsp;&nbsp;incl. other contributions', fmtCents(rr.other), true) : '') +
     row('<b>Total</b>', '<b>' + fmtCents(rr.total) + '</b>') +
     (yd.rrspLimit !== undefined ? row('Deduction limit / room left', fmtCents(yd.rrspLimit) + ' / ' + fmtCents(yd.rrspLimit - rr.total)) : '') + '</table>';
   const cats = {};
@@ -15687,7 +15729,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div class="form-field"><label>Province or territory</label><select id="tax-person-prov" class="tax-select"></select></div>
     <label class="tax-check" style="margin:4px 0 10px"><input type="checkbox" id="tax-person-se" onchange="_taxPersonSeToggle()"> Has self-employment income</label>
     <div class="form-field" id="tax-person-biz-wrap"><label>Business name</label><input type="text" id="tax-person-biz" placeholder="e.g. Side business"></div>
-    <div class="form-field"><label>RRSP contributions from Money Out</label><div id="tax-person-rrsp" style="display:flex;flex-direction:column;gap:6px"></div></div>
+    <div class="form-field"><label>RRSP contributions</label><div id="tax-person-rrsp" style="display:flex;flex-direction:column;gap:6px"></div></div>
     <div class="modal-actions">
       <button class="btn-primary" onclick="saveTaxPerson()">Confirm</button>
       <button class="btn-secondary" onclick="closeTaxPersonModal()">Cancel</button>
