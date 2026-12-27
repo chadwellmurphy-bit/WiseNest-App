@@ -464,6 +464,42 @@
     .bank-hero { grid-template-columns: 1fr 1fr; }
     .bank-hero-main { grid-column: 1 / -1; }
   }
+  /* ── Tax Tracker ── */
+  .tax-top { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  .tax-tabs { display:flex; gap:6px; flex-wrap:wrap; }
+  .tax-tab { background:var(--surface2); border:1px solid var(--border); color:var(--muted); border-radius:999px; padding:7px 16px; font-family:var(--font-sans); font-size:0.9em; cursor:pointer; }
+  .tax-tab.active { color:var(--text); border-color:var(--accent); background:rgba(200,255,87,.08); }
+  .tax-tab-add { padding:7px 12px; }
+  .tax-overview { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:16px; }
+  .tax-overview .stat-card:first-child { grid-column: span 2; }
+  @media (max-width:520px) { .tax-overview { grid-template-columns:1fr 1fr; } .tax-overview .stat-card:last-child:nth-child(even) { grid-column: span 2; } }
+  .tax-sec { margin-top:16px; }
+  .tax-empty { padding:16px 20px; color:var(--muted); font-size:0.86em; line-height:1.55; }
+  .tax-row { display:flex; align-items:center; gap:12px; padding:11px 20px; border-top:1px solid var(--border); }
+  .tax-row-main { flex:1; min-width:0; cursor:pointer; }
+  .tax-row-name { font-size:0.92em; overflow-wrap:anywhere; }
+  .tax-row-sub { font-size:0.72em; color:var(--muted); font-family:var(--font-mono); margin-top:2px; overflow-wrap:anywhere; }
+  .tax-row-amt { font-family:var(--font-mono); font-size:0.9em; white-space:nowrap; cursor:pointer; }
+  .tax-status { flex-shrink:0; background:transparent; border:1px solid; border-radius:999px; padding:3px 10px; font-family:var(--font-mono); font-size:0.68em; cursor:pointer; min-width:74px; }
+  .tax-group { border-top:1px solid var(--border); }
+  .tax-group-head { display:flex; justify-content:space-between; padding:9px 20px; background:var(--surface2); font-family:var(--font-mono); font-size:0.72em; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+  .tax-group .tax-row:first-of-type { border-top:none; }
+  .tax-rrsp { padding:12px 20px 14px; display:flex; flex-direction:column; gap:8px; border-top:1px solid var(--border); }
+  .tax-kv { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:0.88em; }
+  .tax-kv b { font-family:var(--font-mono); font-weight:500; white-space:nowrap; }
+  .tax-inline-input { width:120px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:var(--font-mono); padding:6px 8px; text-align:right; }
+  .tax-rrsp-src { font-size:0.76em; color:var(--muted); line-height:1.5; }
+  .tax-rrsp-src b { color:var(--text); font-weight:500; }
+  .tax-link { background:none; border:none; color:var(--accent2); cursor:pointer; font-size:1em; padding:0 2px; }
+  .tax-actions { display:flex; gap:10px; margin:18px 0 8px; flex-wrap:wrap; }
+  .tax-select { width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:var(--font-sans); font-size:1em; padding:10px 12px; -webkit-appearance:none; }
+  .tax-check { display:flex; align-items:center; gap:8px; font-size:0.9em; cursor:pointer; }
+  .tax-del-btn { width:100%; margin-top:12px; padding:10px; background:transparent; border:1px solid rgba(255,91,122,.35); color:var(--expense-red); border-radius:8px; font-family:var(--font-sans); font-size:0.9em; cursor:pointer; }
+  .tax-summary h3 { margin:14px 0 2px; font-size:1.05em; }
+  .tax-summary h4 { margin:16px 0 4px; font-family:var(--font-mono); font-size:0.72em; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); font-weight:500; }
+  .tax-summary table { width:100%; border-collapse:collapse; font-size:0.86em; }
+  .tax-summary td { padding:6px 0; border-bottom:1px solid var(--border); }
+  .tax-summary td:last-child { font-family:var(--font-mono); }
   .invest-contrib { margin-top:12px; padding:16px 18px; }
   .invest-contrib .label { font-family:var(--font-mono); font-size:0.7em; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); }
   .invest-contrib .value { font-size:clamp(1.4em,4.5vw,2.1em); }
@@ -2554,6 +2590,11 @@
       Calendar
     </button>
 
+    <button class="nav-item" onclick="navTo('tax')" id="nav-tax">
+      <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h6l3 3V14a.5.5 0 0 1-.5.5h-8.5A.5.5 0 0 1 3.5 14V2a.5.5 0 0 1 .5-.5z"/><path d="M10 1.5V5h3"/><path d="M6 8.5l1.3 1.3L10 7"/><path d="M6 12h4"/></svg></span>
+      Tax Tracker
+    </button>
+
     <button class="nav-item" onclick="navTo('settings')" id="nav-settings">
       <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></span>
       Settings
@@ -2951,6 +2992,9 @@
     <div id="calendar-body"></div>
   </div>
   </div><!-- /page-calendar -->
+
+  <!-- ══ PAGE: TAX TRACKER ═══════════════════════════════ -->
+  <div class="page" id="page-tax"><div id="tax-body"></div></div>
 
   <div class="page" id="page-settings">
 
@@ -3518,6 +3562,7 @@ const BUSINESS_CATEGORIES = [
 ];
 // Reserved for future fuller tracking (HST collected/paid, mileage log). Not used yet.
 let businessMeta = { hstEnabled: false, mileageEnabled: false };
+let taxData = { people: [], years: {} };   // Tax Tracker (see TAX TRACKER section)
 // ── Business data helpers (foundation for the Business tab) ──
 // Bookings whose event falls in a given month
 function getBusinessBookingsForMonth(yr, mo) {
@@ -3877,6 +3922,7 @@ function loadState() {
     if (saved.creditCards && Array.isArray(saved.creditCards)) creditCards = saved.creditCards;
     if (saved.ccActualSpend) ccActualSpend = saved.ccActualSpend;
     if (Array.isArray(saved.bankTransfers)) bankTransfers = saved.bankTransfers;
+    if (saved.taxData && Array.isArray(saved.taxData.people)) taxData = saved.taxData;
     if (saved.ccPayments) ccPayments = saved.ccPayments;
     if (saved.incomePayDays) incomePayDays = saved.incomePayDays;
     if (saved.bankAccountsData && Array.isArray(saved.bankAccountsData)) {
@@ -4159,6 +4205,7 @@ function payloadToCaptureShape(pl) {
     businessExpenses:        pl.businessExpenses || [],
     businessExpenseSchedule: pl.businessExpenseSchedule || {},
     businessMeta:            pl.businessMeta || {},
+    taxData:                 pl.taxData || { people: [], years: {} },
   };
 }
 
@@ -4188,6 +4235,7 @@ const UC_SECTIONS = [
   { key: 'businessExpenseSchedule', label: 'Business expense schedule', type: 'map' },
   { key: 'mortgageData',            label: 'Mortgage',              type: 'obj' },
   { key: 'businessMeta',            label: 'Business settings',     type: 'obj' },
+  { key: 'taxData',                 label: 'Tax tracker',           type: 'obj' },
 ];
 
 function _ucName(item, fallback) {
@@ -5119,6 +5167,7 @@ function buildSavePayload() {
     bankTransfers,
     ccPayments,
     incomePayDays,
+    taxData,
     bankAccountsData: bankAccounts,
     monthlyBankAccounts,
     mortgageData,
@@ -5196,6 +5245,7 @@ async function loadFromCloud() {
     if (saved.creditCards && Array.isArray(saved.creditCards)) creditCards = saved.creditCards;
     if (saved.ccActualSpend)   ccActualSpend  = saved.ccActualSpend;
     bankTransfers = Array.isArray(saved.bankTransfers) ? saved.bankTransfers : [];
+    taxData = (saved.taxData && Array.isArray(saved.taxData.people)) ? saved.taxData : { people: [], years: {} };
     ccPayments = saved.ccPayments || {};
     incomePayDays = saved.incomePayDays || {};
     if (saved.bankAccountsData && Array.isArray(saved.bankAccountsData)) {
@@ -8935,6 +8985,7 @@ function captureState() {
     businessExpenses: businessExpenses,
     businessExpenseSchedule: businessExpenseSchedule,
     businessMeta:    JSON.parse(JSON.stringify(businessMeta)),
+    taxData:         taxData,
   });
 }
 
@@ -8995,6 +9046,8 @@ function performUndo() {
     Object.assign(businessExpenseSchedule, snap.businessExpenseSchedule);
   }
   if (snap.businessMeta) Object.assign(businessMeta, snap.businessMeta);
+  if (snap.taxData) taxData = snap.taxData;
+  if (document.getElementById('page-tax') && document.getElementById('page-tax').classList.contains('active')) renderTaxPage();
   renderIncome(); renderExpenses(); renderDebts(); renderInvestments(); renderBankAccounts(); renderMortgagePage();
   updateSummary(); renderCalendar();
   if (document.getElementById('page-creditcards').classList.contains('active')) renderCreditCardsPage();
@@ -11607,12 +11660,497 @@ function selectYear(yr) {
 }
 
 
+// ─── TAX TRACKER ─────────────────────────────────────────────────
+// Gets each person's return ready before filing (e.g. in TurboTax):
+// slips checklist, RRSP, deductions & credits, and self-employment.
+// taxData = { people: [{ id, name, province, selfEmployed, bizName, rrspItems: [expenseId] }],
+//             years: { '2026': { [personId]: { slips, deductions, rrspLimit, rrspManual, bizIncome, bizExpenses } } } }
+const TAX_PROVINCES = ['AB','BC','MB','NB','NL','NS','NT','NU','ON','PE','QC','SK','YT'];
+const TAX_SLIP_PRESETS = [
+  { code: 'T4',    label: 'T4 \u2013 Employment income' },
+  { code: 'T4A',   label: 'T4A \u2013 Pension, retirement & other income' },
+  { code: 'T4E',   label: 'T4E \u2013 EI benefits' },
+  { code: 'T5',    label: 'T5 \u2013 Investment income' },
+  { code: 'T3',    label: 'T3 \u2013 Trust / mutual fund income' },
+  { code: 'T5008', label: 'T5008 \u2013 Securities sold' },
+  { code: 'RRSP',  label: 'RRSP contribution receipt' },
+  { code: 'T4RSP', label: 'T4RSP \u2013 RRSP withdrawal' },
+  { code: 'T2202', label: 'T2202 \u2013 Tuition' },
+  { code: 'T5007', label: 'T5007 \u2013 Benefits' },
+  { code: 'OTHER', label: 'Other slip' },
+];
+const TAX_DEDUCTION_CATS = ['Medical expenses', 'Child care', 'Donations', 'Union / professional dues', 'Tuition', 'Moving expenses'];
+const TAX_BIZ_CATS = ['Supplies', 'Advertising', 'Vehicle', 'Phone & internet', 'Office', 'Meals (50%)', 'Fees & licences', 'Insurance', 'Other'];
+const TAX_STATUS = {
+  expected: { label: 'Expected', color: 'var(--muted)' },
+  received: { label: 'Received', color: 'var(--accent2)' },
+  entered:  { label: 'Entered',  color: 'var(--income-green)' },
+};
+
+let taxYear = null, taxPersonId = null;
+
+function _taxDefaultYear() {
+  const t = _todayDate();
+  return t.getMonth() <= 5 ? t.getFullYear() - 1 : t.getFullYear();
+}
+function _taxId(p) { return p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function _taxPerson() { return taxData.people.find(p => p.id === taxPersonId) || null; }
+function _taxYD(yr, pid, create) {
+  const y = String(yr);
+  if (!taxData.years[y]) { if (!create) return null; taxData.years[y] = {}; }
+  if (!taxData.years[y][pid]) {
+    if (!create) return null;
+    taxData.years[y][pid] = { slips: [], deductions: [], rrspManual: [], bizIncome: [], bizExpenses: [] };
+  }
+  const d = taxData.years[y][pid];
+  ['slips', 'deductions', 'rrspManual', 'bizIncome', 'bizExpenses'].forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
+  return d;
+}
+function _taxEmptyYD() { return { slips: [], deductions: [], rrspManual: [], bizIncome: [], bizExpenses: [] }; }
+function _taxSum(list, f) { return (list || []).reduce((s, x) => s + (f ? f(x) : (parseFloat(x.amount) || 0)), 0); }
+function _taxBizDeductible(x) { return (parseFloat(x.amount) || 0) * (x.cat === 'Meals (50%)' ? 0.5 : 1); }
+function _taxDayAfter(d) { const n = new Date(d); n.setDate(n.getDate() + 1); return MONTHS[n.getMonth()] + ' ' + n.getDate(); }
+function _taxFmtDate(s) { const d = _ymdToDate(s); return d ? MONTHS[d.getMonth()] + ' ' + d.getDate() : ''; }
+// Deadline moves to the next business day when it lands on a weekend
+function _taxDue(yr, mo, day) {
+  const d = new Date(yr, mo, day);
+  if (d.getDay() === 6) d.setDate(d.getDate() + 2); else if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+  return d;
+}
+
+// RRSP contributions that count for a tax year's return, from the Money Out
+// items linked to this person plus any lump sums entered by hand.
+function taxRrspForReturn(person, yr) {
+  const yd = _taxYD(yr, person.id) || _taxEmptyYD();
+  const ids = person.rrspItems || [];
+  const dl = rrspDeadline(yr), dlNext = rrspDeadline(yr + 1);
+  const pick = (items, from, to) => items.filter(x => ids.includes(x.id) && x.date > from && x.date <= to);
+  const late = pick(investContribItems(yr), dl, new Date(yr, 11, 31, 23, 59));
+  const early = pick(investContribItems(yr + 1), new Date(yr, 11, 31, 23, 59), dlNext);
+  const manual = yd.rrspManual.filter(x => { const d = _ymdToDate(x.date); return d && d > dl && d <= dlNext; });
+  const sum = l => l.reduce((s, x) => s + (x.amt !== undefined ? x.amt : (parseFloat(x.amount) || 0)), 0);
+  const restOfYear = sum(late) + sum(manual.filter(x => _ymdToDate(x.date).getFullYear() === yr));
+  const first60 = sum(early) + sum(manual.filter(x => _ymdToDate(x.date).getFullYear() === yr + 1));
+  const scheduled = late.concat(early).filter(x => !x.paid).reduce((s, x) => s + x.amt, 0);
+  return { restOfYear, first60, total: restOfYear + first60, scheduled, dl, dlNext };
+}
+
+function renderTaxPage() {
+  const el = document.getElementById('tax-body');
+  if (!el) return;
+  if (taxYear === null) taxYear = _taxDefaultYear();
+  if (!taxData.people.length) {
+    el.innerHTML = '<div class="stat-card" style="padding:28px 24px;text-align:center">' +
+      '<div style="font-size:1.1em;margin-bottom:6px">Get your tax return ready before you file</div>' +
+      '<div style="color:var(--muted);font-size:0.88em;line-height:1.55;max-width:460px;margin:0 auto 18px">Track slips, RRSP contributions, deductions and self-employment income for each person who files a return. Start by adding yourself.</div>' +
+      '<button class="btn-primary" onclick="openTaxPersonModal()">+ Add a person</button></div>';
+    return;
+  }
+  if (!_taxPerson()) taxPersonId = taxData.people[0].id;
+  const person = _taxPerson(), yr = taxYear;
+  const yd = _taxYD(yr, person.id) || _taxEmptyYD();
+
+  // ── Tabs + year
+  let html = '<div class="tax-top">' +
+    '<div class="tax-tabs">' + taxData.people.map(p =>
+      '<button class="tax-tab' + (p.id === person.id ? ' active' : '') + '" onclick="taxSelectPerson(\'' + p.id + '\')">' + escHtml(p.name) + '</button>').join('') +
+      '<button class="tax-tab tax-tab-add" onclick="openTaxPersonModal()" title="Add a person">+</button></div>' +
+    '<div class="yc-yearnav"><button onclick="taxShiftYear(-1)" aria-label="Previous year">&lsaquo;</button>' +
+      '<span style="font-family:var(--font-mono);min-width:3em;text-align:center">' + yr + '</span>' +
+      '<button onclick="taxShiftYear(1)" aria-label="Next year">&rsaquo;</button></div>' +
+  '</div>';
+
+  // ── Overview
+  const slipsDone = yd.slips.filter(s => s.status !== 'expected').length;
+  const slipsEntered = yd.slips.filter(s => s.status === 'entered').length;
+  const ded = _taxSum(yd.deductions);
+  const rr = taxRrspForReturn(person, yr);
+  const due = _taxDue(yr + 1, 3, 30);
+  const daysLeft = Math.ceil((due - _todayDate()) / 86400000);
+  const dueTxt = daysLeft > 0 ? daysLeft + ' day' + (daysLeft === 1 ? '' : 's') + ' left' : daysLeft === 0 ? 'due today' : 'deadline passed';
+  const bizProfit = person.selfEmployed ? _taxSum(yd.bizIncome) - _taxSum(yd.bizExpenses, _taxBizDeductible) : null;
+  const card = (label, value, sub, onclick) => '<div class="stat-card"' + (onclick ? ' style="cursor:pointer" onclick="' + onclick + '"' : '') + '><div class="label">' + label + '</div><div class="value" style="font-size:clamp(1.2em,3.5vw,1.6em)">' + value + '</div>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>';
+  html += '<div class="tax-overview">' +
+    card(escHtml(person.name) + '\u2019s ' + yr + ' return', MONTHS[due.getMonth()] + ' ' + due.getDate() + ', ' + due.getFullYear(),
+      dueTxt + (person.selfEmployed ? ' \u00b7 self-employed may file by June 15, but pay by this date' : '')) +
+    card('Slips', slipsDone + ' / ' + yd.slips.length, yd.slips.length ? slipsEntered + ' entered in your tax software' : 'none added yet') +
+    card('RRSP for ' + yr, fmt(rr.total), rr.scheduled > 0 ? fmt(rr.scheduled) + ' still scheduled' : _taxDayAfter(rr.dl) + ', ' + yr + ' \u2013 ' + MONTHS[rr.dlNext.getMonth()] + ' ' + rr.dlNext.getDate() + ', ' + (yr + 1)) +
+    card('Deductions & credits', fmt(ded), yd.deductions.length + ' receipt' + (yd.deductions.length === 1 ? '' : 's')) +
+    (bizProfit !== null ? card('Self-employment profit', fmt(bizProfit), escHtml(person.bizName || 'Business')) : '') +
+    '</div>';
+
+  // ── Slips
+  const prevYD = _taxYD(yr - 1, person.id);
+  html += '<div class="section tax-sec"><div class="section-header"><div class="section-title"><div class="section-dot" style="background:var(--accent2)"></div>Slips</div>' +
+    '<div class="section-total" style="font-size:0.85em;color:var(--muted)">' + slipsDone + ' of ' + yd.slips.length + ' received</div></div>';
+  if (!yd.slips.length) {
+    html += '<div class="tax-empty">Add the slips you expect for ' + yr + ' (T4, T5, RRSP receipts\u2026). Tick them off as they arrive and once they\u2019re entered.' +
+      (prevYD && prevYD.slips.length ? '<br><button class="btn-secondary" style="margin-top:10px" onclick="taxCopySlips()">Copy ' + prevYD.slips.length + ' slip' + (prevYD.slips.length === 1 ? '' : 's') + ' from ' + (yr - 1) + '</button>' : '') + '</div>';
+  } else {
+    html += yd.slips.map(s => {
+      const st = TAX_STATUS[s.status] || TAX_STATUS.expected;
+      const preset = TAX_SLIP_PRESETS.find(p => p.code === s.code);
+      const title = (s.code && s.code !== 'OTHER' ? s.code : (s.label || 'Slip')) + (s.issuer ? ' \u00b7 ' + s.issuer : '');
+      const sub = [preset && s.code !== 'OTHER' ? preset.label.replace(/^[^\u2013]*\u2013\s*/, '') : '', s.taxPaid ? 'tax deducted ' + fmtCents(parseFloat(s.taxPaid)) : '', s.note || ''].filter(Boolean).join(' \u00b7 ');
+      return '<div class="tax-row">' +
+        '<button class="tax-status" style="color:' + st.color + ';border-color:' + st.color + '" title="Tap to change status" onclick="taxCycleSlip(\'' + s.id + '\')">' + st.label + '</button>' +
+        '<div class="tax-row-main" onclick="openTaxSlipModal(\'' + s.id + '\')"><div class="tax-row-name">' + escHtml(title) + '</div>' +
+          (sub ? '<div class="tax-row-sub">' + escHtml(sub) + '</div>' : '') + '</div>' +
+        '<div class="tax-row-amt" onclick="openTaxSlipModal(\'' + s.id + '\')">' + (s.amount !== '' && s.amount !== undefined && s.amount !== null ? fmtCents(parseFloat(s.amount) || 0) : '<span style="color:var(--muted)">\u2014</span>') + '</div></div>';
+    }).join('');
+  }
+  html += '<button class="add-btn" onclick="openTaxSlipModal()">+ Add slip</button></div>';
+
+  // ── RRSP
+  const rrItems = budget.expenses.filter(e => !e.ccOtherCharges && !e.ccCashBack && investContribType(e) === 'RRSP');
+  const linked = (person.rrspItems || []).map(id => budget.expenses.find(e => e.id === id)).filter(Boolean);
+  const limit = parseFloat(yd.rrspLimit);
+  html += '<div class="section tax-sec"><div class="section-header"><div class="section-title"><div class="section-dot" style="background:var(--invest-green)"></div>RRSP</div>' +
+    '<div class="section-total" style="color:var(--invest-green)">' + fmt(rr.total) + '</div></div>' +
+    '<div class="tax-rrsp">' +
+      '<div class="tax-kv"><span>' + _taxDayAfter(rr.dl) + ' \u2013 Dec 31, ' + yr + '</span><b>' + fmtCents(rr.restOfYear) + '</b></div>' +
+      '<div class="tax-kv"><span>Jan 1 \u2013 ' + MONTHS[rr.dlNext.getMonth()] + ' ' + rr.dlNext.getDate() + ', ' + (yr + 1) + ' (first 60 days)</span><b>' + fmtCents(rr.first60) + '</b></div>' +
+      '<div class="tax-kv" style="border-top:1px solid var(--border);padding-top:8px"><span>Total for your ' + yr + ' return</span><b style="color:var(--invest-green)">' + fmtCents(rr.total) + '</b></div>' +
+      '<div class="tax-kv"><span>RRSP deduction limit <span style="color:var(--muted)">(from your Notice of Assessment)</span></span>' +
+        '<input type="number" inputmode="decimal" class="tax-inline-input" placeholder="0.00" value="' + (isNaN(limit) ? '' : limit) + '" onchange="taxSetRrspLimit(this.value)"></div>' +
+      (!isNaN(limit) ? '<div class="tax-kv"><span>Room left</span><b style="color:' + (limit - rr.total < 0 ? 'var(--expense-red)' : 'var(--text)') + '">' + fmtCents(limit - rr.total) + (limit - rr.total < 0 ? ' over' : '') + '</b></div>' : '') +
+      '<div class="tax-rrsp-src">' +
+        (rrItems.length ? 'Counted from Money Out: ' + (linked.length ? linked.map(e => '<b>' + escHtml(e.name) + '</b>').join(', ') : '<span style="color:var(--muted)">none linked</span>') +
+          ' <button class="tax-link" onclick="openTaxPersonModal(\'' + person.id + '\')">choose</button>' : 'No RRSP items in Money Out. Add lump sums below.') +
+      '</div>' +
+      (yd.rrspManual.length ? yd.rrspManual.map(x => '<div class="tax-row" onclick="openTaxEntryModal(\'rrsp\',\'' + x.id + '\')" style="cursor:pointer"><div class="tax-row-main"><div class="tax-row-name">' + escHtml(x.desc || 'RRSP contribution') + '</div><div class="tax-row-sub">' + _taxFmtDate(x.date) + (_ymdToDate(x.date) ? ', ' + _ymdToDate(x.date).getFullYear() : '') + '</div></div><div class="tax-row-amt">' + fmtCents(parseFloat(x.amount) || 0) + '</div></div>').join('') : '') +
+    '</div>' +
+    '<button class="add-btn" onclick="openTaxEntryModal(\'rrsp\')">+ Add a lump-sum contribution</button></div>';
+
+  // ── Deductions & credits
+  const cats = {};
+  yd.deductions.forEach(x => { (cats[x.cat || 'Other'] = cats[x.cat || 'Other'] || []).push(x); });
+  html += '<div class="section tax-sec"><div class="section-header"><div class="section-title"><div class="section-dot" style="background:var(--debt-amber)"></div>Deductions &amp; credits</div>' +
+    '<div class="section-total" style="color:var(--text)">' + fmt(ded) + '</div></div>';
+  if (!yd.deductions.length) html += '<div class="tax-empty">Add receipts as you get them: medical, child care, donations and more.</div>';
+  Object.keys(cats).sort().forEach(c => {
+    const list = cats[c].slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    html += '<div class="tax-group"><div class="tax-group-head"><span>' + escHtml(c) + '</span><span>' + fmtCents(_taxSum(list)) + '</span></div>' +
+      list.map(x => '<div class="tax-row" onclick="openTaxEntryModal(\'ded\',\'' + x.id + '\')" style="cursor:pointer"><div class="tax-row-main"><div class="tax-row-name">' + escHtml(x.desc || c) + '</div><div class="tax-row-sub">' + _taxFmtDate(x.date) + '</div></div><div class="tax-row-amt">' + fmtCents(parseFloat(x.amount) || 0) + '</div></div>').join('') + '</div>';
+  });
+  html += '<button class="add-btn" onclick="openTaxEntryModal(\'ded\')">+ Add receipt</button></div>';
+
+  // ── Self-employment
+  if (person.selfEmployed) {
+    const inc = _taxSum(yd.bizIncome), exp = _taxSum(yd.bizExpenses, _taxBizDeductible);
+    const ecats = {};
+    yd.bizExpenses.forEach(x => { (ecats[x.cat || 'Other'] = ecats[x.cat || 'Other'] || []).push(x); });
+    html += '<div class="section tax-sec"><div class="section-header"><div class="section-title"><div class="section-dot" style="background:var(--accent)"></div>' + escHtml(person.bizName || 'Self-employment') + '</div>' +
+      '<div class="section-total" style="color:' + (inc - exp < 0 ? 'var(--expense-red)' : 'var(--income-green)') + '">' + fmt(inc - exp) + '</div></div>' +
+      '<div class="tax-rrsp">' +
+        '<div class="tax-kv"><span>Gross revenue</span><b>' + fmtCents(inc) + '</b></div>' +
+        '<div class="tax-kv"><span>Expenses you can deduct</span><b>\u2212' + fmtCents(exp) + '</b></div>' +
+        '<div class="tax-kv" style="border-top:1px solid var(--border);padding-top:8px"><span>Net profit (Form T2125)</span><b style="color:' + (inc - exp < 0 ? 'var(--expense-red)' : 'var(--income-green)') + '">' + fmtCents(inc - exp) + '</b></div>' +
+        '<div class="tax-rrsp-src">' + (inc - exp > 3500 ? 'CPP contributions apply to the ' + fmtCents(inc - exp - 3500) + ' of profit above $3,500.' : 'Profit is under $3,500, so no CPP contributions on it.') + '</div>' +
+      '</div>' +
+      '<div class="tax-group"><div class="tax-group-head"><span>Revenue</span><span>' + fmtCents(inc) + '</span></div>' +
+        (yd.bizIncome.length ? yd.bizIncome.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '')).map(x => '<div class="tax-row" onclick="openTaxEntryModal(\'bizinc\',\'' + x.id + '\')" style="cursor:pointer"><div class="tax-row-main"><div class="tax-row-name">' + escHtml(x.desc || 'Revenue') + '</div><div class="tax-row-sub">' + _taxFmtDate(x.date) + '</div></div><div class="tax-row-amt" style="color:var(--income-green)">' + fmtCents(parseFloat(x.amount) || 0) + '</div></div>').join('')
+          : '<div class="tax-empty" style="padding:10px 20px">Add revenue as one yearly total or entry by entry.</div>') +
+      '</div>' +
+      Object.keys(ecats).sort().map(c => {
+        const list = ecats[c].slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        return '<div class="tax-group"><div class="tax-group-head"><span>' + escHtml(c) + '</span><span>' + fmtCents(_taxSum(list, _taxBizDeductible)) + (c === 'Meals (50%)' ? ' <span style="color:var(--muted)">of ' + fmtCents(_taxSum(list)) + '</span>' : '') + '</span></div>' +
+          list.map(x => '<div class="tax-row" onclick="openTaxEntryModal(\'bizexp\',\'' + x.id + '\')" style="cursor:pointer"><div class="tax-row-main"><div class="tax-row-name">' + escHtml(x.desc || c) + '</div><div class="tax-row-sub">' + _taxFmtDate(x.date) + '</div></div><div class="tax-row-amt">' + fmtCents(parseFloat(x.amount) || 0) + '</div></div>').join('') + '</div>';
+      }).join('') +
+      '<div style="display:flex;border-top:1px solid var(--border)"><button class="add-btn" style="flex:1;border-top:none" onclick="openTaxEntryModal(\'bizinc\')">+ Revenue</button>' +
+      '<button class="add-btn" style="flex:1;border-top:none;border-left:1px solid var(--border)" onclick="openTaxEntryModal(\'bizexp\')">+ Expense</button></div></div>';
+  }
+
+  // ── Footer actions
+  html += '<div class="tax-actions">' +
+    '<button class="btn-primary" onclick="openTaxSummary()">Filing checklist</button>' +
+    '<button class="btn-secondary" onclick="openTaxPersonModal(\'' + person.id + '\')">Edit ' + escHtml(person.name) + '</button></div>';
+  el.innerHTML = html;
+}
+
+function taxSelectPerson(id) { taxPersonId = id; renderTaxPage(); }
+function taxShiftYear(d) { taxYear += d; renderTaxPage(); }
+function _taxChanged() { renderTaxPage(); }
+
+function taxCycleSlip(id) {
+  const yd = _taxYD(taxYear, taxPersonId, true);
+  const s = yd.slips.find(x => x.id === id);
+  if (!s) return;
+  pushUndo();
+  const order = ['expected', 'received', 'entered'];
+  s.status = order[(order.indexOf(s.status) + 1) % order.length];
+  _taxChanged();
+}
+function taxCopySlips() {
+  const prev = _taxYD(taxYear - 1, taxPersonId);
+  if (!prev) return;
+  pushUndo();
+  const yd = _taxYD(taxYear, taxPersonId, true);
+  prev.slips.forEach(s => yd.slips.push({ id: _taxId('slip'), code: s.code, label: s.label, issuer: s.issuer, amount: '', taxPaid: '', note: '', status: 'expected' }));
+  _taxChanged();
+}
+function taxSetRrspLimit(v) {
+  pushUndo();
+  const yd = _taxYD(taxYear, taxPersonId, true);
+  const n = parseFloat(v);
+  if (isNaN(n)) delete yd.rrspLimit; else yd.rrspLimit = n;
+  _taxChanged();
+}
+
+// ── Person modal
+let _taxPersonEdit = null;
+function openTaxPersonModal(id) {
+  const p = id ? taxData.people.find(x => x.id === id) : null;
+  _taxPersonEdit = p ? p.id : null;
+  document.getElementById('tax-person-title').textContent = p ? 'Edit ' + p.name : 'Add a person';
+  document.getElementById('tax-person-name').value = p ? p.name : '';
+  const prov = document.getElementById('tax-person-prov');
+  prov.innerHTML = TAX_PROVINCES.map(c => '<option value="' + c + '">' + c + '</option>').join('');
+  prov.value = p ? (p.province || 'NL') : (taxData.people[0] ? taxData.people[0].province : 'NL');
+  document.getElementById('tax-person-se').checked = !!(p && p.selfEmployed);
+  document.getElementById('tax-person-biz').value = p ? (p.bizName || '') : '';
+  _taxPersonSeToggle();
+  const rr = budget.expenses.filter(e => !e.ccOtherCharges && !e.ccCashBack && investContribType(e) === 'RRSP');
+  const box = document.getElementById('tax-person-rrsp');
+  box.innerHTML = rr.length ? rr.map(e => '<label class="tax-check"><input type="checkbox" value="' + e.id + '"' + (p && (p.rrspItems || []).includes(e.id) ? ' checked' : '') + '> ' + escHtml(e.name) + '</label>').join('')
+    : '<div style="font-size:0.8em;color:var(--muted)">No Money Out items with RRSP in the name.</div>';
+  document.getElementById('tax-person-del').style.display = p ? '' : 'none';
+  document.getElementById('tax-person-modal').classList.add('open');
+  setTimeout(() => document.getElementById('tax-person-name').focus(), 50);
+}
+function _taxPersonSeToggle() {
+  document.getElementById('tax-person-biz-wrap').style.display = document.getElementById('tax-person-se').checked ? '' : 'none';
+}
+function closeTaxPersonModal(e) {
+  if (e && e.target !== document.getElementById('tax-person-modal')) return;
+  document.getElementById('tax-person-modal').classList.remove('open');
+}
+function saveTaxPerson() {
+  const name = document.getElementById('tax-person-name').value.trim();
+  if (!name) { document.getElementById('tax-person-name').focus(); return; }
+  pushUndo();
+  const rec = {
+    name, province: document.getElementById('tax-person-prov').value,
+    selfEmployed: document.getElementById('tax-person-se').checked,
+    bizName: document.getElementById('tax-person-biz').value.trim(),
+    rrspItems: [...document.querySelectorAll('#tax-person-rrsp input:checked')].map(i => i.value),
+  };
+  let p = _taxPersonEdit ? taxData.people.find(x => x.id === _taxPersonEdit) : null;
+  if (p) Object.assign(p, rec);
+  else { p = Object.assign({ id: _taxId('tp') }, rec); taxData.people.push(p); }
+  taxPersonId = p.id;
+  document.getElementById('tax-person-modal').classList.remove('open');
+  _taxChanged();
+}
+function deleteTaxPerson() {
+  const p = taxData.people.find(x => x.id === _taxPersonEdit);
+  if (!p || !confirm('Remove ' + p.name + ' and all of their tax entries for every year?')) return;
+  pushUndo();
+  taxData.people = taxData.people.filter(x => x.id !== p.id);
+  Object.keys(taxData.years).forEach(y => { delete taxData.years[y][p.id]; });
+  taxPersonId = null;
+  document.getElementById('tax-person-modal').classList.remove('open');
+  _taxChanged();
+}
+
+// ── Slip modal
+let _taxSlipEdit = null;
+function openTaxSlipModal(id) {
+  const yd = _taxYD(taxYear, taxPersonId) || _taxEmptyYD();
+  const s = id ? yd.slips.find(x => x.id === id) : null;
+  _taxSlipEdit = s ? s.id : null;
+  document.getElementById('tax-slip-title').textContent = (s ? 'Edit slip' : 'Add slip') + ' \u2014 ' + taxYear;
+  const sel = document.getElementById('tax-slip-code');
+  sel.innerHTML = TAX_SLIP_PRESETS.map(p => '<option value="' + p.code + '">' + p.label + '</option>').join('');
+  sel.value = s ? (s.code || 'OTHER') : 'T4';
+  document.getElementById('tax-slip-label').value = s ? (s.label || '') : '';
+  document.getElementById('tax-slip-issuer').value = s ? (s.issuer || '') : '';
+  document.getElementById('tax-slip-amount').value = s && s.amount !== undefined ? s.amount : '';
+  document.getElementById('tax-slip-tax').value = s && s.taxPaid !== undefined ? s.taxPaid : '';
+  document.getElementById('tax-slip-note').value = s ? (s.note || '') : '';
+  document.getElementById('tax-slip-status').value = s ? (s.status || 'expected') : 'expected';
+  document.getElementById('tax-slip-del').style.display = s ? '' : 'none';
+  _taxSlipCodeChange();
+  document.getElementById('tax-slip-modal').classList.add('open');
+}
+function _taxSlipCodeChange() {
+  const code = document.getElementById('tax-slip-code').value;
+  document.getElementById('tax-slip-label-wrap').style.display = code === 'OTHER' ? '' : 'none';
+  const hints = { T4: 'Employment income (box 14)', T4A: 'Main amount', T4E: 'Total benefits (box 14)', T5: 'Total interest / dividends', T3: 'Main amount', RRSP: 'Contribution amount', T4RSP: 'Amount withdrawn', T2202: 'Eligible tuition fees', T5007: 'Benefit amount', T5008: 'Proceeds' };
+  document.getElementById('tax-slip-amount-label').textContent = hints[code] || 'Amount';
+  document.getElementById('tax-slip-issuer-label').textContent = code === 'T4' ? 'Employer' : 'From (issuer)';
+}
+function closeTaxSlipModal(e) {
+  if (e && e.target !== document.getElementById('tax-slip-modal')) return;
+  document.getElementById('tax-slip-modal').classList.remove('open');
+}
+function saveTaxSlip() {
+  pushUndo();
+  const yd = _taxYD(taxYear, taxPersonId, true);
+  const rec = {
+    code: document.getElementById('tax-slip-code').value,
+    label: document.getElementById('tax-slip-label').value.trim(),
+    issuer: document.getElementById('tax-slip-issuer').value.trim(),
+    amount: document.getElementById('tax-slip-amount').value,
+    taxPaid: document.getElementById('tax-slip-tax').value,
+    note: document.getElementById('tax-slip-note').value.trim(),
+    status: document.getElementById('tax-slip-status').value,
+  };
+  const s = _taxSlipEdit ? yd.slips.find(x => x.id === _taxSlipEdit) : null;
+  if (s) Object.assign(s, rec); else yd.slips.push(Object.assign({ id: _taxId('slip') }, rec));
+  document.getElementById('tax-slip-modal').classList.remove('open');
+  _taxChanged();
+}
+function deleteTaxSlip() {
+  const yd = _taxYD(taxYear, taxPersonId, true);
+  if (!confirm('Delete this slip?')) return;
+  pushUndo();
+  yd.slips = yd.slips.filter(x => x.id !== _taxSlipEdit);
+  document.getElementById('tax-slip-modal').classList.remove('open');
+  _taxChanged();
+}
+
+// ── Entry modal (deductions, RRSP lump sums, business revenue / expenses)
+let _taxEntry = null;
+const _TAX_ENTRY_KIND = {
+  ded:    { list: 'deductions',  title: 'Receipt',               cats: () => _taxDedCats(), defDesc: '' },
+  rrsp:   { list: 'rrspManual',  title: 'RRSP contribution',     cats: null },
+  bizinc: { list: 'bizIncome',   title: 'Revenue',               cats: null },
+  bizexp: { list: 'bizExpenses', title: 'Business expense',      cats: () => TAX_BIZ_CATS },
+};
+function _taxDedCats() {
+  const used = new Set(TAX_DEDUCTION_CATS);
+  Object.values(taxData.years).forEach(y => Object.values(y).forEach(d => (d.deductions || []).forEach(x => x.cat && used.add(x.cat))));
+  return [...used];
+}
+function openTaxEntryModal(kind, id) {
+  const k = _TAX_ENTRY_KIND[kind];
+  const yd = _taxYD(taxYear, taxPersonId) || _taxEmptyYD();
+  const x = id ? yd[k.list].find(e => e.id === id) : null;
+  _taxEntry = { kind, id: x ? x.id : null };
+  document.getElementById('tax-entry-title').textContent = (x ? 'Edit ' : 'Add ') + k.title.toLowerCase();
+  const catWrap = document.getElementById('tax-entry-cat-wrap');
+  const sel = document.getElementById('tax-entry-cat');
+  if (k.cats) {
+    catWrap.style.display = '';
+    const cats = k.cats();
+    sel.innerHTML = cats.map(c => '<option value="' + escHtml(c) + '">' + escHtml(c) + '</option>').join('') + (kind === 'ded' ? '<option value="__new">+ New category\u2026</option>' : '');
+    sel.value = x && x.cat ? x.cat : cats[0];
+  } else catWrap.style.display = 'none';
+  document.getElementById('tax-entry-newcat').value = '';
+  document.getElementById('tax-entry-newcat-wrap').style.display = 'none';
+  // Default date: inside the tax year (RRSP lump sums usually land in the first 60 days of the next year)
+  const t = _todayDate();
+  const defDate = kind === 'rrsp' ? _localYMD(rrspDeadline(taxYear + 1) < t ? rrspDeadline(taxYear + 1) : (t.getFullYear() > taxYear ? t : new Date(taxYear, 11, 31)))
+    : _localYMD(t.getFullYear() === taxYear ? t : new Date(taxYear, 11, 31));
+  document.getElementById('tax-entry-date').value = x ? (x.date || '') : defDate;
+  document.getElementById('tax-entry-desc').value = x ? (x.desc || '') : '';
+  document.getElementById('tax-entry-desc').placeholder = { ded: 'e.g. Dentist, Daycare, Red Cross', rrsp: 'e.g. Lump sum to Questrade', bizinc: 'e.g. 2026 events total, Birthday party', bizexp: 'e.g. Face paint restock' }[kind];
+  document.getElementById('tax-entry-amount').value = x ? x.amount : '';
+  document.getElementById('tax-entry-hint').textContent = kind === 'rrsp' ? 'Counts for your ' + taxYear + ' return if made between ' + _taxDayAfter(rrspDeadline(taxYear)) + ', ' + taxYear + ' and ' + MONTHS[rrspDeadline(taxYear + 1).getMonth()] + ' ' + rrspDeadline(taxYear + 1).getDate() + ', ' + (taxYear + 1) + '.'
+    : kind === 'bizexp' ? 'Meals count at 50%.' : '';
+  document.getElementById('tax-entry-del').style.display = x ? '' : 'none';
+  document.getElementById('tax-entry-modal').classList.add('open');
+}
+function _taxEntryCatChange() {
+  document.getElementById('tax-entry-newcat-wrap').style.display = document.getElementById('tax-entry-cat').value === '__new' ? '' : 'none';
+}
+function closeTaxEntryModal(e) {
+  if (e && e.target !== document.getElementById('tax-entry-modal')) return;
+  document.getElementById('tax-entry-modal').classList.remove('open');
+}
+function saveTaxEntry() {
+  const k = _TAX_ENTRY_KIND[_taxEntry.kind];
+  const amt = parseFloat(document.getElementById('tax-entry-amount').value);
+  if (isNaN(amt)) { document.getElementById('tax-entry-amount').focus(); return; }
+  let cat = k.cats ? document.getElementById('tax-entry-cat').value : undefined;
+  if (cat === '__new') {
+    cat = document.getElementById('tax-entry-newcat').value.trim();
+    if (!cat) { document.getElementById('tax-entry-newcat').focus(); return; }
+  }
+  pushUndo();
+  const yd = _taxYD(taxYear, taxPersonId, true);
+  const rec = { date: document.getElementById('tax-entry-date').value, desc: document.getElementById('tax-entry-desc').value.trim(), amount: amt };
+  if (cat !== undefined) rec.cat = cat;
+  const x = _taxEntry.id ? yd[k.list].find(e => e.id === _taxEntry.id) : null;
+  if (x) Object.assign(x, rec); else yd[k.list].push(Object.assign({ id: _taxId('tx') }, rec));
+  document.getElementById('tax-entry-modal').classList.remove('open');
+  _taxChanged();
+}
+function deleteTaxEntry() {
+  const k = _TAX_ENTRY_KIND[_taxEntry.kind];
+  if (!confirm('Delete this entry?')) return;
+  pushUndo();
+  const yd = _taxYD(taxYear, taxPersonId, true);
+  yd[k.list] = yd[k.list].filter(e => e.id !== _taxEntry.id);
+  document.getElementById('tax-entry-modal').classList.remove('open');
+  _taxChanged();
+}
+
+// ── Filing checklist: every number to type into the tax software
+function _taxSummaryHTML(person, yr) {
+  const yd = _taxYD(yr, person.id) || _taxEmptyYD();
+  const rr = taxRrspForReturn(person, yr);
+  const row = (a, b, muted) => '<tr' + (muted ? ' style="color:#888"' : '') + '><td>' + a + '</td><td style="text-align:right;white-space:nowrap">' + b + '</td></tr>';
+  let h = '<h3>' + escHtml(person.name) + ' \u2014 ' + yr + ' return (' + escHtml(person.province || '') + ')</h3>';
+  h += '<h4>Slips</h4><table>';
+  if (!yd.slips.length) h += row('No slips added', '', true);
+  yd.slips.forEach(s => {
+    const name = (s.code && s.code !== 'OTHER' ? s.code : (s.label || 'Slip')) + (s.issuer ? ' \u2014 ' + escHtml(s.issuer) : '');
+    h += row((s.status === 'entered' ? '\u2611 ' : '\u2610 ') + name + (s.status === 'expected' ? ' <i>(not received)</i>' : ''),
+      (s.amount !== '' && s.amount !== undefined ? fmtCents(parseFloat(s.amount) || 0) : '') + (s.taxPaid ? ' \u00b7 tax ' + fmtCents(parseFloat(s.taxPaid)) : ''));
+  });
+  h += '</table><h4>RRSP</h4><table>' +
+    row(_taxDayAfter(rr.dl) + ' \u2013 Dec 31, ' + yr, fmtCents(rr.restOfYear)) +
+    row('Jan 1 \u2013 ' + MONTHS[rr.dlNext.getMonth()] + ' ' + rr.dlNext.getDate() + ', ' + (yr + 1) + ' (first 60 days)', fmtCents(rr.first60)) +
+    row('<b>Total</b>', '<b>' + fmtCents(rr.total) + '</b>') +
+    (yd.rrspLimit !== undefined ? row('Deduction limit / room left', fmtCents(yd.rrspLimit) + ' / ' + fmtCents(yd.rrspLimit - rr.total)) : '') + '</table>';
+  const cats = {};
+  yd.deductions.forEach(x => { cats[x.cat || 'Other'] = (cats[x.cat || 'Other'] || 0) + (parseFloat(x.amount) || 0); });
+  h += '<h4>Deductions &amp; credits</h4><table>';
+  if (!Object.keys(cats).length) h += row('None added', '', true);
+  Object.keys(cats).sort().forEach(c => { h += row(escHtml(c), fmtCents(cats[c])); });
+  h += '</table>';
+  if (person.selfEmployed) {
+    const inc = _taxSum(yd.bizIncome), exp = _taxSum(yd.bizExpenses, _taxBizDeductible);
+    const ec = {};
+    yd.bizExpenses.forEach(x => { ec[x.cat || 'Other'] = (ec[x.cat || 'Other'] || 0) + _taxBizDeductible(x); });
+    h += '<h4>Self-employment (T2125)' + (person.bizName ? ' \u2014 ' + escHtml(person.bizName) : '') + '</h4><table>' + row('Gross revenue', fmtCents(inc));
+    Object.keys(ec).sort().forEach(c => { h += row('&nbsp;&nbsp;' + escHtml(c), '\u2212' + fmtCents(ec[c])); });
+    h += row('<b>Net profit</b>', '<b>' + fmtCents(inc - exp) + '</b>') + '</table>';
+  }
+  return h;
+}
+function openTaxSummary() {
+  const p = _taxPerson();
+  if (!p) return;
+  document.getElementById('tax-summary-body').innerHTML = _taxSummaryHTML(p, taxYear);
+  document.getElementById('tax-summary-modal').classList.add('open');
+}
+function closeTaxSummary(e) {
+  if (e && e.target !== document.getElementById('tax-summary-modal')) return;
+  document.getElementById('tax-summary-modal').classList.remove('open');
+}
+function printTaxSummary() {
+  const p = _taxPerson();
+  if (!p) return;
+  const html = '<!doctype html><html><head><meta charset="utf-8"><title>' + escHtml(p.name) + ' ' + taxYear + ' tax checklist</title>' +
+    '<style>body{font-family:-apple-system,Segoe UI,sans-serif;color:#111;padding:24px;max-width:720px;margin:auto}h3{margin:0 0 4px}h4{margin:22px 0 6px;border-bottom:1px solid #ccc;padding-bottom:4px}table{width:100%;border-collapse:collapse;font-size:14px}td{padding:5px 0;border-bottom:1px solid #eee}</style></head><body>' +
+    _taxSummaryHTML(p, taxYear) + '<p style="color:#888;font-size:12px;margin-top:24px">Prepared with WiseNest \u00b7 ' + new Date().toLocaleDateString('en-CA') + '</p></body></html>';
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+  setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 1000); }, 200);
+}
+
+
 // ─── NAVIGATION ──────────────────────────────────────────────────
 const PAGE_TITLES = {
   summary: 'Dashboard', income: 'Money In', expenses: 'Money Out',
   debt: 'Debt', investments: 'Investments', calendar: 'Calendar',
   creditcards: 'Credit Cards', bankaccounts: 'Bank Accounts',
-  mortgage: 'Mortgage', business: 'My Business', settings: 'Settings'
+  mortgage: 'Mortgage', business: 'My Business', settings: 'Settings', tax: 'Tax Tracker'
 };
 
 function navTo(page) {
@@ -11640,6 +12178,7 @@ function navTo(page) {
   if (page === 'mortgage') renderMortgagePage();
   // Trigger business render when switching to it
   if (page === 'business') renderBusiness();
+  if (page === 'tax') renderTaxPage();
   // Settings: always land on the top level with fresh control values
   if (page === 'settings') {
     const panels = document.getElementById('settings-panels');
@@ -15138,6 +15677,77 @@ document.addEventListener('DOMContentLoaded', async () => {
       <button class="icon-btn" style="opacity:1;width:30px;height:30px" onclick="contribFlipYear(1)">›</button>
     </div>
     <div id="contrib-modal-body"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="tax-person-modal" onclick="closeTaxPersonModal(event)">
+  <div class="modal" style="max-width:440px">
+    <h2 id="tax-person-title">Add a person</h2>
+    <div class="form-field"><label>Name</label><input type="text" id="tax-person-name" placeholder="e.g. Chad"></div>
+    <div class="form-field"><label>Province or territory</label><select id="tax-person-prov" class="tax-select"></select></div>
+    <label class="tax-check" style="margin:4px 0 10px"><input type="checkbox" id="tax-person-se" onchange="_taxPersonSeToggle()"> Has self-employment income</label>
+    <div class="form-field" id="tax-person-biz-wrap"><label>Business name</label><input type="text" id="tax-person-biz" placeholder="e.g. Side business"></div>
+    <div class="form-field"><label>RRSP contributions from Money Out</label><div id="tax-person-rrsp" style="display:flex;flex-direction:column;gap:6px"></div></div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="saveTaxPerson()">Confirm</button>
+      <button class="btn-secondary" onclick="closeTaxPersonModal()">Cancel</button>
+    </div>
+    <button id="tax-person-del" class="tax-del-btn" onclick="deleteTaxPerson()">Remove person</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="tax-slip-modal" onclick="closeTaxSlipModal(event)">
+  <div class="modal" style="max-width:440px">
+    <h2 id="tax-slip-title">Add slip</h2>
+    <div class="form-field"><label>Slip</label><select id="tax-slip-code" class="tax-select" onchange="_taxSlipCodeChange()"></select></div>
+    <div class="form-field" id="tax-slip-label-wrap"><label>Slip name</label><input type="text" id="tax-slip-label" placeholder="e.g. RL-1, T4PS"></div>
+    <div class="form-field"><label id="tax-slip-issuer-label">From (issuer)</label><input type="text" id="tax-slip-issuer" placeholder="e.g. employer or bank"></div>
+    <div style="display:flex;gap:10px">
+      <div class="form-field" style="flex:1"><label id="tax-slip-amount-label">Amount</label><input type="number" inputmode="decimal" id="tax-slip-amount" placeholder="0.00"></div>
+      <div class="form-field" style="flex:1"><label>Income tax deducted</label><input type="number" inputmode="decimal" id="tax-slip-tax" placeholder="optional"></div>
+    </div>
+    <div class="form-field"><label>Status</label><select id="tax-slip-status" class="tax-select">
+      <option value="expected">Expected</option><option value="received">Received</option><option value="entered">Entered in tax software</option></select></div>
+    <div class="form-field"><label>Note</label><input type="text" id="tax-slip-note" placeholder="optional"></div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="saveTaxSlip()">Confirm</button>
+      <button class="btn-secondary" onclick="closeTaxSlipModal()">Cancel</button>
+    </div>
+    <button id="tax-slip-del" class="tax-del-btn" onclick="deleteTaxSlip()">Delete slip</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="tax-entry-modal" onclick="closeTaxEntryModal(event)">
+  <div class="modal" style="max-width:420px">
+    <h2 id="tax-entry-title">Add receipt</h2>
+    <div class="form-field" id="tax-entry-cat-wrap"><label>Category</label><select id="tax-entry-cat" class="tax-select" onchange="_taxEntryCatChange()"></select></div>
+    <div class="form-field" id="tax-entry-newcat-wrap"><label>New category</label><input type="text" id="tax-entry-newcat" placeholder="e.g. Home accessibility"></div>
+    <div class="form-field"><label>Description</label><input type="text" id="tax-entry-desc"></div>
+    <div style="display:flex;gap:10px">
+      <div class="form-field" style="flex:1"><label>Date</label><input type="date" id="tax-entry-date"></div>
+      <div class="form-field" style="flex:1"><label>Amount</label><input type="number" inputmode="decimal" id="tax-entry-amount" placeholder="0.00"></div>
+    </div>
+    <div id="tax-entry-hint" style="font-size:0.75em;color:var(--muted);line-height:1.5;margin-bottom:4px"></div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="saveTaxEntry()">Confirm</button>
+      <button class="btn-secondary" onclick="closeTaxEntryModal()">Cancel</button>
+    </div>
+    <button id="tax-entry-del" class="tax-del-btn" onclick="deleteTaxEntry()">Delete</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="tax-summary-modal" onclick="closeTaxSummary(event)">
+  <div class="modal" style="max-width:620px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <h2 style="margin:0">Filing checklist</h2>
+      <button class="trend-close-btn" onclick="closeTaxSummary()">✕</button>
+    </div>
+    <div style="font-size:0.8em;color:var(--muted);margin:4px 0 6px">Everything to enter in your tax software, in one place.</div>
+    <div id="tax-summary-body" class="tax-summary"></div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="printTaxSummary()">Print</button>
+      <button class="btn-secondary" onclick="closeTaxSummary()">Close</button>
+    </div>
   </div>
 </div>
 
