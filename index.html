@@ -11711,7 +11711,23 @@ const TAX_SLIP_PRESETS = [
   { code: 'T5007', label: 'T5007 \u2013 Benefits' },
   { code: 'OTHER', label: 'Other slip' },
 ];
-const TAX_DEDUCTION_CATS = ['Medical expenses', 'Child care', 'Donations', 'Union / professional dues', 'Tuition', 'Moving expenses'];
+const TAX_DEDUCTION_CATS = ['Medical expenses', 'Child care', 'Donations', 'Union / professional dues', 'Pension plan (RPP)', 'Tuition', 'Moving expenses'];
+// T4 boxes that are claimed as deductions or credits: they show (and count) in Deductions & credits
+const TAX_T4_DED_BOXES = [
+  { key: 'rpp',      box: '20', cat: 'Pension plan (RPP)',         desc: 'Pension plan contributions' },
+  { key: 'union',    box: '44', cat: 'Union / professional dues',  desc: 'Union dues' },
+  { key: 'donation', box: '46', cat: 'Donations',                  desc: 'Donations through work' },
+  { key: 'health',   box: '85', cat: 'Medical expenses',           desc: 'Private health plan premiums' },
+];
+// Receipts plus the amounts carried over from T4 slips
+function taxDedEntries(yd) {
+  const out = (yd.deductions || []).slice();
+  (yd.slips || []).filter(s => s.code === 'T4').forEach(s => TAX_T4_DED_BOXES.forEach(b => {
+    const v = parseFloat(s[b.key]);
+    if (v > 0) out.push({ id: 't4:' + s.id + ':' + b.key, fromSlip: s.id, cat: b.cat, desc: b.desc, sub: 'From T4' + (s.issuer ? ' \u00b7 ' + s.issuer : '') + ' (box ' + b.box + ')', amount: v });
+  }));
+  return out;
+}
 const TAX_BIZ_CATS = ['Supplies', 'Advertising', 'Vehicle', 'Phone & internet', 'Office', 'Meals (50%)', 'Fees & licences', 'Insurance', 'Other'];
 const TAX_STATUS = {
   expected: { label: 'Expected', color: 'var(--muted)' },
@@ -11798,7 +11814,8 @@ function renderTaxPage() {
   // ── Overview
   const slipsDone = yd.slips.filter(s => s.status !== 'expected').length;
   const slipsEntered = yd.slips.filter(s => s.status === 'entered').length;
-  const ded = _taxSum(yd.deductions);
+  const dedAll = taxDedEntries(yd);
+  const ded = _taxSum(dedAll);
   const rr = taxRrspForReturn(person, yr);
   const due = _taxDue(yr + 1, 3, 30);
   const daysLeft = Math.ceil((due - _todayDate()) / 86400000);
@@ -11810,7 +11827,7 @@ function renderTaxPage() {
       dueTxt + (person.selfEmployed ? ' \u00b7 self-employed may file by June 15, but pay by this date' : '')) +
     card('Slips', slipsDone + ' / ' + yd.slips.length, yd.slips.length ? slipsEntered + ' entered in your tax software' : 'none added yet') +
     card('RRSP for ' + yr, fmt(rr.total), rr.scheduled > 0 ? fmt(rr.scheduled) + ' still scheduled' : _taxDayAfter(rr.dl) + ', ' + yr + ' \u2013 ' + MONTHS[rr.dlNext.getMonth()] + ' ' + rr.dlNext.getDate() + ', ' + (yr + 1)) +
-    card('Deductions & credits', fmt(ded), yd.deductions.length + ' receipt' + (yd.deductions.length === 1 ? '' : 's')) +
+    card('Deductions & credits', fmt(ded), dedAll.length + ' item' + (dedAll.length === 1 ? '' : 's')) +
     (bizProfit !== null ? card('Self-employment profit', fmt(bizProfit), escHtml(person.bizName || 'Business')) : '') +
     '</div>';
 
@@ -11862,14 +11879,14 @@ function renderTaxPage() {
 
   // ── Deductions & credits
   const cats = {};
-  yd.deductions.forEach(x => { (cats[x.cat || 'Other'] = cats[x.cat || 'Other'] || []).push(x); });
+  dedAll.forEach(x => { (cats[x.cat || 'Other'] = cats[x.cat || 'Other'] || []).push(x); });
   html += '<div class="section tax-sec"><div class="section-header"><div class="section-title"><div class="section-dot" style="background:var(--debt-amber)"></div>Deductions &amp; credits</div>' +
     '<div class="section-total" style="color:var(--text)">' + fmt(ded) + '</div></div>';
-  if (!yd.deductions.length) html += '<div class="tax-empty">Add receipts as you get them: medical, child care, donations and more.</div>';
+  if (!dedAll.length) html += '<div class="tax-empty">Add receipts as you get them: medical, child care, donations and more. Amounts from T4 boxes 20, 44, 46 and 85 appear here automatically.</div>';
   Object.keys(cats).sort().forEach(c => {
     const list = cats[c].slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
     html += '<div class="tax-group"><div class="tax-group-head"><span>' + escHtml(c) + '</span><span>' + fmtCents(_taxSum(list)) + '</span></div>' +
-      list.map(x => '<div class="tax-row" onclick="openTaxEntryModal(\'ded\',\'' + x.id + '\')" style="cursor:pointer"><div class="tax-row-main"><div class="tax-row-name">' + escHtml(x.desc || c) + '</div><div class="tax-row-sub">' + _taxFmtDate(x.date) + '</div></div><div class="tax-row-amt">' + fmtCents(parseFloat(x.amount) || 0) + '</div></div>').join('') + '</div>';
+      list.map(x => '<div class="tax-row" onclick="' + (x.fromSlip ? 'openTaxSlipModal(\'' + x.fromSlip + '\')' : 'openTaxEntryModal(\'ded\',\'' + x.id + '\')') + '" style="cursor:pointer"><div class="tax-row-main"><div class="tax-row-name">' + escHtml(x.desc || c) + '</div><div class="tax-row-sub">' + (x.fromSlip ? escHtml(x.sub) : _taxFmtDate(x.date)) + '</div></div><div class="tax-row-amt">' + fmtCents(parseFloat(x.amount) || 0) + '</div></div>').join('') + '</div>';
   });
   html += '<button class="add-btn" onclick="openTaxEntryModal(\'ded\')">+ Add receipt</button></div>';
 
@@ -12018,7 +12035,7 @@ function openTaxSlipModal(id) {
   document.getElementById('tax-slip-amount').value = s && s.amount !== undefined ? s.amount : '';
   document.getElementById('tax-slip-tax').value = s && s.taxPaid !== undefined ? s.taxPaid : '';
   document.getElementById('tax-slip-note').value = s ? (s.note || '') : '';
-  ['cpp', 'cpp2', 'ei', 'union'].forEach(k => { document.getElementById('tax-slip-' + k).value = s && s[k] !== undefined ? s[k] : ''; });
+  ['cpp', 'cpp2', 'ei', 'union', 'rpp', 'donation', 'pa', 'health'].forEach(k => { document.getElementById('tax-slip-' + k).value = s && s[k] !== undefined ? s[k] : ''; });
   document.getElementById('tax-slip-status').value = s ? (s.status || 'expected') : 'expected';
   document.getElementById('tax-slip-del').style.display = s ? '' : 'none';
   _taxSlipCodeChange();
@@ -12048,7 +12065,7 @@ function saveTaxSlip() {
     note: document.getElementById('tax-slip-note').value.trim(),
     status: document.getElementById('tax-slip-status').value,
   };
-  if (rec.code === 'T4') ['cpp', 'cpp2', 'ei', 'union'].forEach(k => { rec[k] = document.getElementById('tax-slip-' + k).value; });
+  if (rec.code === 'T4') ['cpp', 'cpp2', 'ei', 'union', 'rpp', 'donation', 'pa', 'health'].forEach(k => { rec[k] = document.getElementById('tax-slip-' + k).value; });
   const s = _taxSlipEdit ? yd.slips.find(x => x.id === _taxSlipEdit) : null;
   if (s) Object.assign(s, rec); else yd.slips.push(Object.assign({ id: _taxId('slip') }, rec));
   document.getElementById('tax-slip-modal').classList.remove('open');
@@ -12152,7 +12169,7 @@ function _taxSummaryHTML(person, yr) {
     const name = (s.code && s.code !== 'OTHER' ? s.code : (s.label || 'Slip')) + (s.issuer ? ' \u2014 ' + escHtml(s.issuer) : '');
     h += row((s.status === 'entered' ? '\u2611 ' : '\u2610 ') + name + (s.status === 'expected' ? ' <i>(not received)</i>' : ''),
       (s.amount !== '' && s.amount !== undefined ? fmtCents(parseFloat(s.amount) || 0) : '') + (s.taxPaid ? ' \u00b7 tax ' + fmtCents(parseFloat(s.taxPaid)) : '') +
-      (s.code === 'T4' ? ['cpp:CPP', 'cpp2:CPP2', 'ei:EI', 'union:dues'].map(x => { const [k, l] = x.split(':'); return s[k] ? ' \u00b7 ' + l + ' ' + fmtCents(parseFloat(s[k])) : ''; }).join('') : ''));
+      (s.code === 'T4' ? ['cpp:CPP', 'cpp2:CPP2', 'ei:EI', 'rpp:RPP', 'union:dues', 'pa:PA'].map(x => { const [k, l] = x.split(':'); return s[k] ? ' \u00b7 ' + l + ' ' + fmtCents(parseFloat(s[k])) : ''; }).join('') : ''));
   });
   h += '</table><h4>RRSP</h4><table>' +
     row(_taxDayAfter(rr.dl) + ' \u2013 Dec 31, ' + yr, fmtCents(rr.restOfYear)) +
@@ -12161,7 +12178,7 @@ function _taxSummaryHTML(person, yr) {
     row('<b>Total</b>', '<b>' + fmtCents(rr.total) + '</b>') +
     (yd.rrspLimit !== undefined ? row('Deduction limit / room left', fmtCents(yd.rrspLimit) + ' / ' + fmtCents(yd.rrspLimit - rr.total)) : '') + '</table>';
   const cats = {};
-  yd.deductions.forEach(x => { cats[x.cat || 'Other'] = (cats[x.cat || 'Other'] || 0) + (parseFloat(x.amount) || 0); });
+  taxDedEntries(yd).forEach(x => { cats[x.cat || 'Other'] = (cats[x.cat || 'Other'] || 0) + (parseFloat(x.amount) || 0); });
   h += '<h4>Deductions &amp; credits</h4><table>';
   if (!Object.keys(cats).length) h += row('None added', '', true);
   Object.keys(cats).sort().forEach(c => { h += row(escHtml(c), fmtCents(cats[c])); });
@@ -12296,13 +12313,15 @@ function taxEstimate(person, yr) {
   const rrspLimit = yd.rrspLimit !== undefined ? _num(yd.rrspLimit) : null;
   const rrspDed = rrspLimit !== null ? Math.min(rr.total, rrspLimit) : rr.total;
   if (rrspLimit !== null && rr.total > rrspLimit) notes.push('RRSP is capped at your deduction limit.');
-  const dedCat = c => _taxSum(yd.deductions.filter(x => x.cat === c));
+  const dedAll = taxDedEntries(yd);
+  const dedCat = c => _taxSum(dedAll.filter(x => x.cat === c));
   const childCare = dedCat('Child care');
-  const unionDues = dedCat('Union / professional dues') + _taxSum(t4, s => _num(s.union));
+  const unionDues = dedCat('Union / professional dues');
+  const rpp = dedCat('Pension plan (RPP)');
   const moving = dedCat('Moving expenses');
   if (childCare) notes.push('Child care is normally claimed by the lower-income spouse, and limits apply.');
   const cppDed = cppE * enhancedShare + cpp2E + seCpp / 2 + (seCpp / 2) * enhancedShare + seCpp2;
-  const deductions = rrspDed + childCare + unionDues + moving + cppDed;
+  const deductions = rrspDed + rpp + childCare + unionDues + moving + cppDed;
 
   const totalIncome = employment + otherIncome + bizProfit;
   const netIncome = Math.max(0, totalIncome - deductions);
@@ -12318,7 +12337,7 @@ function taxEstimate(person, yr) {
   const medFed = Math.max(0, medical - Math.min(netIncome * 0.03, F.medicalMax));
   const medProv = Math.max(0, medical - Math.min(netIncome * 0.03, prov.medicalMax));
   const donCredit = (d, lo, hi) => Math.min(d, 200) * lo + Math.max(0, d - 200) * hi;
-  const custom = yd.deductions.filter(x => !TAX_DEDUCTION_CATS.includes(x.cat));
+  const custom = dedAll.filter(x => !TAX_DEDUCTION_CATS.includes(x.cat));
   if (custom.length) notes.push('Custom categories aren\u2019t included in the estimate.');
 
   const fedCredits = (bpa + cppCredit + eiE + Math.min(F.canadaEmployment, employment) + tuition + medFed) * F.creditRate
@@ -12349,7 +12368,7 @@ function taxEstimateHTML(person, yr) {
     '</div>' +
     '<div class="tax-est-detail tax-rrsp">' +
       kv('Total income', fmtCents(e.totalIncome)) +
-      kv('Deductions (RRSP, child care, dues, CPP\u2026)', '\u2212' + fmtCents(e.deductions)) +
+      kv('Deductions (RRSP, pension, child care, dues, CPP\u2026)', '\u2212' + fmtCents(e.deductions)) +
       kv('Taxable income', fmtCents(e.taxable), true) +
       kv('Federal tax after credits', fmtCents(e.fedTax)) +
       kv(e.province + ' tax after credits', fmtCents(e.provTax)) +
@@ -15931,7 +15950,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="form-field" style="flex:1 1 calc(50% - 4px)"><label>Box 16 · CPP</label><input type="number" inputmode="decimal" id="tax-slip-cpp" placeholder="0.00"></div>
       <div class="form-field" style="flex:1 1 calc(50% - 4px)"><label>Box 16A · CPP2</label><input type="number" inputmode="decimal" id="tax-slip-cpp2" placeholder="0.00"></div>
       <div class="form-field" style="flex:1 1 calc(50% - 4px)"><label>Box 18 · EI</label><input type="number" inputmode="decimal" id="tax-slip-ei" placeholder="0.00"></div>
+      <div class="form-field" style="flex:1 1 calc(50% - 4px)"><label>Box 20 · Pension (RPP)</label><input type="number" inputmode="decimal" id="tax-slip-rpp" placeholder="0.00"></div>
       <div class="form-field" style="flex:1 1 calc(50% - 4px)"><label>Box 44 · Union dues</label><input type="number" inputmode="decimal" id="tax-slip-union" placeholder="0.00"></div>
+      <div class="form-field" style="flex:1 1 calc(50% - 4px)"><label>Box 46 · Donations</label><input type="number" inputmode="decimal" id="tax-slip-donation" placeholder="0.00"></div>
+      <div class="form-field" style="flex:1 1 calc(50% - 4px)"><label>Box 52 · Pension adjustment</label><input type="number" inputmode="decimal" id="tax-slip-pa" placeholder="0.00"></div>
+      <div class="form-field" style="flex:1 1 100%"><label>Box 85 · Private health plan premiums</label><input type="number" inputmode="decimal" id="tax-slip-health" placeholder="0.00"></div>
+      <div style="flex:1 1 100%;font-size:0.72em;color:var(--muted);line-height:1.5;margin:-4px 0 8px">Boxes 20, 44, 46 and 85 are added to Deductions &amp; credits for you (box 85 under Medical). Box 52 lowers next year’s RRSP room; it isn’t a deduction. Other-information boxes like 40 are already in box 14.</div>
     </div>
     <div class="form-field"><label>Status</label><select id="tax-slip-status" class="tax-select">
       <option value="expected">Expected</option><option value="received">Received</option><option value="entered">Entered in tax software</option></select></div>
