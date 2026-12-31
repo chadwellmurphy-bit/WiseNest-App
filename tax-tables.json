@@ -1,0 +1,146 @@
+{
+  "2026": {
+    "federal": {
+      "brackets": [
+        [
+          58523,
+          0.14
+        ],
+        [
+          117045,
+          0.205
+        ],
+        [
+          181440,
+          0.26
+        ],
+        [
+          258482,
+          0.29
+        ],
+        [
+          null,
+          0.33
+        ]
+      ],
+      "creditRate": 0.14,
+      "bpaMax": 16452,
+      "bpaMin": 14829,
+      "bpaPhaseStart": 181440,
+      "bpaPhaseEnd": 258482,
+      "canadaEmployment": 1501,
+      "medicalMax": 2890,
+      "donationLow": 0.14,
+      "donationHigh": 0.29
+    },
+    "provinces": {
+      "NL": {
+        "brackets": [
+          [
+            44678,
+            0.087
+          ],
+          [
+            89354,
+            0.145
+          ],
+          [
+            159528,
+            0.158
+          ],
+          [
+            223340,
+            0.178
+          ],
+          [
+            285319,
+            0.198
+          ],
+          [
+            570638,
+            0.208
+          ],
+          [
+            1141275,
+            0.213
+          ],
+          [
+            null,
+            0.218
+          ]
+        ],
+        "creditRate": 0.087,
+        "bpa": 13094,
+        "medicalMax": 2437,
+        "donationLow": 0.087,
+        "donationHigh": 0.218
+      }
+    },
+    "cpp": {
+      "exemption": 3500,
+      "ympe": 74600,
+      "yampe": 85000,
+      "rate": 0.0595,
+      "baseRate": 0.0495,
+      "rate2": 0.04,
+      "max": 4230.45,
+      "max2": 416
+    },
+    "ei": {
+      "maxInsurable": 68900,
+      "rate": 0.0163,
+      "max": 1123.07
+    }
+  },
+  "2027": {
+    "federal": {
+      "brackets": [
+        [
+          60044,
+          0.14
+        ],
+        [
+          120088,
+          0.205
+        ],
+        [
+          186157,
+          0.26
+        ],
+        [
+          265203,
+          0.29
+        ],
+        [
+          null,
+          0.33
+        ]
+      ],
+      "creditRate": 0.14,
+      "bpaMax": 16879,
+      "bpaMin": 15214,
+      "bpaPhaseStart": 186157,
+      "bpaPhaseEnd": 265203,
+      "canadaEmployment": 1540,
+      "medicalMax": 2966,
+      "donationLow": 0.14,
+      "donationHigh": 0.29
+    },
+    "provinces": {},
+    "cpp": {
+      "exemption": 3500,
+      "ympe": 76700,
+      "yampe": 87400,
+      "rate": 0.0575,
+      "baseRate": 0.0475,
+      "rate2": 0.04,
+      "max": 4209,
+      "max2": 428
+    },
+    "ei": {
+      "maxInsurable": 70800,
+      "rate": 0.0164,
+      "max": 1161.12
+    }
+  }
+}

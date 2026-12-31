@@ -488,6 +488,11 @@
   .tax-kv { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:0.88em; }
   .tax-kv b { font-family:var(--font-mono); font-weight:500; white-space:nowrap; }
   .tax-inline-input { width:120px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:var(--font-mono); padding:6px 8px; text-align:right; }
+  .tax-est-head { padding:16px 20px 10px; border-top:1px solid var(--border); }
+  .tax-est-label { font-family:var(--font-mono); font-size:0.72em; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  .tax-est-value { font-family:var(--font-serif); font-size:clamp(1.8em,6vw,2.4em); letter-spacing:-.02em; margin:2px 0 4px; }
+  .tax-est-detail { display:none; }
+  .tax-est-detail.open { display:flex; }
   .tax-other { background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
   .tax-other-head { font-size:0.8em; font-weight:500; }
   .tax-other-head span { color:var(--muted); font-weight:400; }
@@ -11894,6 +11899,10 @@ function renderTaxPage() {
       '<button class="add-btn" style="flex:1;border-top:none;border-left:1px solid var(--border)" onclick="openTaxEntryModal(\'bizexp\')">+ Expense</button></div></div>';
   }
 
+  // ── Refund estimate
+  html += '<div class="section tax-sec"><div class="section-header"><div class="section-title"><div class="section-dot" style="background:var(--income-green)"></div>Refund estimate</div></div>' +
+    taxEstimateHTML(person, yr) + '</div>';
+
   // ── Footer actions
   html += '<div class="tax-actions">' +
     '<button class="btn-primary" onclick="openTaxSummary()">Filing checklist</button>' +
@@ -12009,6 +12018,7 @@ function openTaxSlipModal(id) {
   document.getElementById('tax-slip-amount').value = s && s.amount !== undefined ? s.amount : '';
   document.getElementById('tax-slip-tax').value = s && s.taxPaid !== undefined ? s.taxPaid : '';
   document.getElementById('tax-slip-note').value = s ? (s.note || '') : '';
+  ['cpp', 'cpp2', 'ei', 'union'].forEach(k => { document.getElementById('tax-slip-' + k).value = s && s[k] !== undefined ? s[k] : ''; });
   document.getElementById('tax-slip-status').value = s ? (s.status || 'expected') : 'expected';
   document.getElementById('tax-slip-del').style.display = s ? '' : 'none';
   _taxSlipCodeChange();
@@ -12017,6 +12027,7 @@ function openTaxSlipModal(id) {
 function _taxSlipCodeChange() {
   const code = document.getElementById('tax-slip-code').value;
   document.getElementById('tax-slip-label-wrap').style.display = code === 'OTHER' ? '' : 'none';
+  document.getElementById('tax-slip-t4').style.display = code === 'T4' ? 'flex' : 'none';
   const hints = { T4: 'Employment income (box 14)', T4A: 'Main amount', T4E: 'Total benefits (box 14)', T5: 'Total interest / dividends', T3: 'Main amount', RRSP: 'Contribution amount', T4RSP: 'Amount withdrawn', T2202: 'Eligible tuition fees', T5007: 'Benefit amount', T5008: 'Proceeds' };
   document.getElementById('tax-slip-amount-label').textContent = hints[code] || 'Amount';
   document.getElementById('tax-slip-issuer-label').textContent = code === 'T4' ? 'Employer' : 'From (issuer)';
@@ -12037,6 +12048,7 @@ function saveTaxSlip() {
     note: document.getElementById('tax-slip-note').value.trim(),
     status: document.getElementById('tax-slip-status').value,
   };
+  if (rec.code === 'T4') ['cpp', 'cpp2', 'ei', 'union'].forEach(k => { rec[k] = document.getElementById('tax-slip-' + k).value; });
   const s = _taxSlipEdit ? yd.slips.find(x => x.id === _taxSlipEdit) : null;
   if (s) Object.assign(s, rec); else yd.slips.push(Object.assign({ id: _taxId('slip') }, rec));
   document.getElementById('tax-slip-modal').classList.remove('open');
@@ -12139,7 +12151,8 @@ function _taxSummaryHTML(person, yr) {
   yd.slips.forEach(s => {
     const name = (s.code && s.code !== 'OTHER' ? s.code : (s.label || 'Slip')) + (s.issuer ? ' \u2014 ' + escHtml(s.issuer) : '');
     h += row((s.status === 'entered' ? '\u2611 ' : '\u2610 ') + name + (s.status === 'expected' ? ' <i>(not received)</i>' : ''),
-      (s.amount !== '' && s.amount !== undefined ? fmtCents(parseFloat(s.amount) || 0) : '') + (s.taxPaid ? ' \u00b7 tax ' + fmtCents(parseFloat(s.taxPaid)) : ''));
+      (s.amount !== '' && s.amount !== undefined ? fmtCents(parseFloat(s.amount) || 0) : '') + (s.taxPaid ? ' \u00b7 tax ' + fmtCents(parseFloat(s.taxPaid)) : '') +
+      (s.code === 'T4' ? ['cpp:CPP', 'cpp2:CPP2', 'ei:EI', 'union:dues'].map(x => { const [k, l] = x.split(':'); return s[k] ? ' \u00b7 ' + l + ' ' + fmtCents(parseFloat(s[k])) : ''; }).join('') : ''));
   });
   h += '</table><h4>RRSP</h4><table>' +
     row(_taxDayAfter(rr.dl) + ' \u2013 Dec 31, ' + yr, fmtCents(rr.restOfYear)) +
@@ -12161,6 +12174,9 @@ function _taxSummaryHTML(person, yr) {
     Object.keys(ec).sort().forEach(c => { h += row('&nbsp;&nbsp;' + escHtml(c), '\u2212' + fmtCents(ec[c])); });
     h += row('<b>Net profit</b>', '<b>' + fmtCents(inc - exp) + '</b>') + '</table>';
   }
+  const est = taxEstimate(person, yr);
+  if (!est.error) h += '<h4>Estimate</h4><table>' + row(est.result >= 0 ? 'Estimated refund' : 'Estimated balance owing', fmtCents(Math.abs(est.result))) +
+    row('Estimate only — your tax software gives the exact amount', '', true) + '</table>';
   return h;
 }
 function openTaxSummary() {
@@ -12184,6 +12200,169 @@ function printTaxSummary() {
   document.body.appendChild(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
   setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 1000); }, 200);
+}
+
+
+// ─── TAX ESTIMATE ────────────────────────────────────────────────
+// The yearly figures (brackets, credits, CPP/EI) live only in tax-tables.json,
+// uploaded next to index.html. The app downloads it on start and keeps the last
+// good copy for offline use. To add a year or province, edit that file only.
+const TAX_TABLES_BUILTIN = {};
+let _taxTablesRemote = null;
+function taxTables(yr) {
+  const y = String(yr);
+  return (_taxTablesRemote && _taxTablesRemote[y]) || TAX_TABLES_BUILTIN[y] || null;
+}
+// Pick up newer figures from tax-tables.json next to the app (cached for offline use)
+(function loadRemoteTaxTables() {
+  try { const c = localStorage.getItem('wn_tax_tables'); if (c) _taxTablesRemote = JSON.parse(c); } catch (e) {}
+  if (typeof fetch !== 'function' || location.protocol === 'file:') return;
+  fetch('tax-tables.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || typeof j !== 'object') return;
+    Object.values(j).forEach(t => t && t.federal && t.federal.brackets && t.federal.brackets.forEach(b => { if (b[0] === null) b[0] = Infinity; }));
+    Object.values(j).forEach(t => t && t.provinces && Object.values(t.provinces).forEach(p => p.brackets && p.brackets.forEach(b => { if (b[0] === null) b[0] = Infinity; })));
+    _taxTablesRemote = j;
+    try { localStorage.setItem('wn_tax_tables', JSON.stringify(j)); } catch (e) {}
+    if (document.getElementById('page-tax') && document.getElementById('page-tax').classList.contains('active')) renderTaxPage();
+  }).catch(() => {});
+})();
+
+function _taxBracketTax(income, brackets) {
+  let tax = 0, prev = 0;
+  for (const [top, rate] of brackets) {
+    if (income <= prev) break;
+    tax += (Math.min(income, top) - prev) * rate;
+    prev = top;
+  }
+  return tax;
+}
+const _num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+
+// Estimate one person's refund (+) or balance owing (−) for a tax year.
+function taxEstimate(person, yr) {
+  const T = taxTables(yr);
+  if (!_taxTablesRemote) return { error: 'Tax figures haven\u2019t loaded. Check that tax-tables.json is uploaded next to the app, then reopen it.' };
+  if (!T) return { error: 'Tax figures for ' + yr + ' aren\u2019t available yet.' };
+  const pc = person.province || 'NL';
+  let prov = T.provinces && T.provinces[pc], provYr = yr;
+  for (let y = yr - 1; !prov && y >= yr - 3; y--) { const t = taxTables(y); if (t && t.provinces && t.provinces[pc]) { prov = t.provinces[pc]; provYr = y; } }
+  if (!prov) return { error: 'The estimate doesn\u2019t cover ' + pc + ' yet.' };
+  const yd = _taxYD(yr, person.id) || _taxEmptyYD();
+  const F = T.federal, C = T.cpp, E = T.ei;
+  const notes = [];
+  if (provYr !== yr) notes.push(pc + ' hasn\u2019t published ' + yr + ' figures yet, so ' + provYr + ' ' + pc + ' rates are used.');
+
+  // ── Income from slips
+  const slips = yd.slips;
+  const t4 = slips.filter(s => s.code === 'T4');
+  const employment = _taxSum(t4, s => _num(s.amount));
+  const otherIncome = _taxSum(slips.filter(s => ['T4A', 'T4E', 'T5', 'T3', 'T4RSP'].includes(s.code)), s => _num(s.amount));
+  const bizProfit = person.selfEmployed ? _taxSum(yd.bizIncome) - _taxSum(yd.bizExpenses, _taxBizDeductible) : 0;
+  const taxDeducted = _taxSum(slips, s => _num(s.taxPaid));
+  if (slips.some(s => s.status === 'expected' && (s.amount === '' || s.amount === undefined || s.amount === null)))
+    notes.push('Some slips are still expected and have no amount yet.');
+  if (slips.some(s => s.code === 'T5008' || s.code === 'OTHER')) notes.push('T5008 and \u201cother\u201d slips aren\u2019t included.');
+  if (slips.some(s => s.code === 'T5')) notes.push('T5 amounts are treated as interest (dividends are taxed differently).');
+
+  // ── CPP & EI from employment (T4 boxes 16, 16A, 18; estimated if blank)
+  const pensionable = Math.min(Math.max(employment - C.exemption, 0), C.ympe - C.exemption);
+  const cppEmp = t4.some(s => s.cpp !== undefined && s.cpp !== '') ? _taxSum(t4, s => _num(s.cpp)) : pensionable * C.rate;
+  const cpp2Emp = t4.some(s => s.cpp2 !== undefined && s.cpp2 !== '') ? _taxSum(t4, s => _num(s.cpp2))
+    : Math.min(Math.max(employment - C.ympe, 0), C.yampe - C.ympe) * C.rate2;
+  const eiEmp = t4.some(s => s.ei !== undefined && s.ei !== '') ? _taxSum(t4, s => _num(s.ei)) : Math.min(employment, E.maxInsurable) * E.rate;
+  if (t4.length && t4.some(s => s.cpp === undefined || s.cpp === '' || s.ei === undefined || s.ei === ''))
+    notes.push('CPP/EI worked out from income where T4 boxes 16/18 are blank.');
+  // Over-contributions come back as a refund
+  const cppOver = Math.max(0, cppEmp - C.max) + Math.max(0, cpp2Emp - C.max2);
+  const eiOver = Math.max(0, eiEmp - E.max);
+  const cppE = Math.min(cppEmp, C.max), cpp2E = Math.min(cpp2Emp, C.max2), eiE = Math.min(eiEmp, E.max);
+
+  // ── Self-employed CPP (both halves) on profit, after what employment already covered
+  let seCpp = 0, seCpp2 = 0;
+  if (bizProfit > 0) {
+    const room = C.ympe - C.exemption;
+    const empBase = Math.min(Math.max(employment - C.exemption, 0), room);
+    const allBase = Math.min(Math.max(employment + bizProfit - C.exemption, 0), room);
+    seCpp = (allBase - empBase) * C.rate * 2;
+    const band = C.yampe - C.ympe;
+    const emp2 = Math.min(Math.max(employment - C.ympe, 0), band);
+    const all2 = Math.min(Math.max(employment + bizProfit - C.ympe, 0), band);
+    seCpp2 = (all2 - emp2) * C.rate2 * 2;
+  }
+  const enhancedShare = (C.rate - C.baseRate) / C.rate;     // part of CPP1 that's a deduction, not a credit
+
+  // ── Deductions
+  const rr = taxRrspForReturn(person, yr);
+  const rrspLimit = yd.rrspLimit !== undefined ? _num(yd.rrspLimit) : null;
+  const rrspDed = rrspLimit !== null ? Math.min(rr.total, rrspLimit) : rr.total;
+  if (rrspLimit !== null && rr.total > rrspLimit) notes.push('RRSP is capped at your deduction limit.');
+  const dedCat = c => _taxSum(yd.deductions.filter(x => x.cat === c));
+  const childCare = dedCat('Child care');
+  const unionDues = dedCat('Union / professional dues') + _taxSum(t4, s => _num(s.union));
+  const moving = dedCat('Moving expenses');
+  if (childCare) notes.push('Child care is normally claimed by the lower-income spouse, and limits apply.');
+  const cppDed = cppE * enhancedShare + cpp2E + seCpp / 2 + (seCpp / 2) * enhancedShare + seCpp2;
+  const deductions = rrspDed + childCare + unionDues + moving + cppDed;
+
+  const totalIncome = employment + otherIncome + bizProfit;
+  const netIncome = Math.max(0, totalIncome - deductions);
+  const taxable = netIncome;
+
+  // ── Non-refundable credits
+  let bpa = F.bpaMax;
+  if (netIncome > F.bpaPhaseStart) bpa = F.bpaMax - (F.bpaMax - F.bpaMin) * Math.min(1, (netIncome - F.bpaPhaseStart) / (F.bpaPhaseEnd - F.bpaPhaseStart));
+  const cppCredit = cppE * (1 - enhancedShare) + (seCpp / 2) * (1 - enhancedShare);
+  const tuition = dedCat('Tuition') + _taxSum(slips.filter(s => s.code === 'T2202'), s => _num(s.amount));
+  const medical = dedCat('Medical expenses');
+  const donations = dedCat('Donations');
+  const medFed = Math.max(0, medical - Math.min(netIncome * 0.03, F.medicalMax));
+  const medProv = Math.max(0, medical - Math.min(netIncome * 0.03, prov.medicalMax));
+  const donCredit = (d, lo, hi) => Math.min(d, 200) * lo + Math.max(0, d - 200) * hi;
+  const custom = yd.deductions.filter(x => !TAX_DEDUCTION_CATS.includes(x.cat));
+  if (custom.length) notes.push('Custom categories aren\u2019t included in the estimate.');
+
+  const fedCredits = (bpa + cppCredit + eiE + Math.min(F.canadaEmployment, employment) + tuition + medFed) * F.creditRate
+    + donCredit(donations, F.donationLow, F.donationHigh);
+  const provCredits = (prov.bpa + cppCredit + eiE + tuition + medProv) * prov.creditRate
+    + donCredit(donations, prov.donationLow, prov.donationHigh);
+  const fedTax = Math.max(0, _taxBracketTax(taxable, F.brackets) - fedCredits);
+  const provTax = Math.max(0, _taxBracketTax(taxable, prov.brackets) - provCredits);
+
+  const owed = fedTax + provTax + seCpp + seCpp2;
+  const paid = taxDeducted + cppOver + eiOver;
+  return {
+    result: paid - owed,
+    totalIncome, deductions, taxable, fedTax, provTax, seCpp: seCpp + seCpp2, taxDeducted, overpaid: cppOver + eiOver,
+    rrspDed, notes, province: person.province || 'NL',
+  };
+}
+
+function taxEstimateHTML(person, yr) {
+  const e = taxEstimate(person, yr);
+  if (e.error) return '<div class="tax-empty">' + e.error + '</div>';
+  const refund = e.result >= 0;
+  const kv = (a, b, strong) => '<div class="tax-kv"' + (strong ? ' style="border-top:1px solid var(--border);padding-top:8px"' : '') + '><span>' + a + '</span><b>' + b + '</b></div>';
+  return '<div class="tax-est-head">' +
+      '<div class="tax-est-label">' + (refund ? 'Estimated refund' : 'Estimated balance owing') + '</div>' +
+      '<div class="tax-est-value" style="color:' + (refund ? 'var(--income-green)' : 'var(--expense-red)') + '">' + fmtCents(Math.abs(e.result)) + '</div>' +
+      '<button class="tax-link" onclick="this.parentElement.nextElementSibling.classList.toggle(\'open\')">How it\u2019s worked out \u203a</button>' +
+    '</div>' +
+    '<div class="tax-est-detail tax-rrsp">' +
+      kv('Total income', fmtCents(e.totalIncome)) +
+      kv('Deductions (RRSP, child care, dues, CPP\u2026)', '\u2212' + fmtCents(e.deductions)) +
+      kv('Taxable income', fmtCents(e.taxable), true) +
+      kv('Federal tax after credits', fmtCents(e.fedTax)) +
+      kv(e.province + ' tax after credits', fmtCents(e.provTax)) +
+      (e.seCpp ? kv('CPP on self-employment', fmtCents(e.seCpp)) : '') +
+      kv('Total owed', fmtCents(e.fedTax + e.provTax + e.seCpp), true) +
+      kv('Tax already deducted (slips)', '\u2212' + fmtCents(e.taxDeducted)) +
+      (e.overpaid ? kv('CPP/EI overpaid', '\u2212' + fmtCents(e.overpaid)) : '') +
+      kv(refund ? 'Refund' : 'Balance owing', '<span style="color:' + (refund ? 'var(--income-green)' : 'var(--expense-red)') + '">' + fmtCents(Math.abs(e.result)) + '</span>', true) +
+    '</div>' +
+    '<div class="tax-rrsp-src" style="padding:0 20px 14px">' +
+      (e.notes.length ? e.notes.map(n => '\u2022 ' + escHtml(n)).join('<br>') + '<br>' : '') +
+      'Estimate only, using ' + yr + ' federal + ' + e.province + ' rates \u2014 not tax advice. Your tax software gives the exact amount.' +
+    '</div>';
 }
 
 
@@ -15747,6 +15926,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div style="display:flex;gap:10px">
       <div class="form-field" style="flex:1"><label id="tax-slip-amount-label">Amount</label><input type="number" inputmode="decimal" id="tax-slip-amount" placeholder="0.00"></div>
       <div class="form-field" style="flex:1"><label>Income tax deducted</label><input type="number" inputmode="decimal" id="tax-slip-tax" placeholder="optional"></div>
+    </div>
+    <div id="tax-slip-t4" style="display:flex;gap:8px;flex-wrap:wrap">
+      <div class="form-field" style="flex:1 1 calc(50% - 4px)"><label>Box 16 · CPP</label><input type="number" inputmode="decimal" id="tax-slip-cpp" placeholder="0.00"></div>
+      <div class="form-field" style="flex:1 1 calc(50% - 4px)"><label>Box 16A · CPP2</label><input type="number" inputmode="decimal" id="tax-slip-cpp2" placeholder="0.00"></div>
+      <div class="form-field" style="flex:1 1 calc(50% - 4px)"><label>Box 18 · EI</label><input type="number" inputmode="decimal" id="tax-slip-ei" placeholder="0.00"></div>
+      <div class="form-field" style="flex:1 1 calc(50% - 4px)"><label>Box 44 · Union dues</label><input type="number" inputmode="decimal" id="tax-slip-union" placeholder="0.00"></div>
     </div>
     <div class="form-field"><label>Status</label><select id="tax-slip-status" class="tax-select">
       <option value="expected">Expected</option><option value="received">Received</option><option value="entered">Entered in tax software</option></select></div>
