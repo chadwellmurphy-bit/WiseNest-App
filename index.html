@@ -11731,9 +11731,14 @@ const TAX_T4_DED_BOXES = [
   { key: 'donation', box: '46', cat: 'Donations',                  desc: 'Donations through work' },
   { key: 'health',   box: '85', cat: 'Medical expenses',           desc: 'Private health plan premiums' },
 ];
-// Receipts plus the amounts carried over from T4 slips
+// Receipts plus the amounts carried over from T4 slips. Custom categories that
+// are clearly sports/fitness fees count as the built-in category.
+function _taxNormCat(c) {
+  if (c && c !== TAX_CAT_FITNESS && /fitness|physical|sport|activit|recreation/i.test(c)) return TAX_CAT_FITNESS;
+  return c;
+}
 function taxDedEntries(yd) {
-  const out = (yd.deductions || []).slice();
+  const out = (yd.deductions || []).map(x => { const n = _taxNormCat(x.cat); return n === x.cat ? x : Object.assign({}, x, { cat: n }); });
   (yd.slips || []).filter(s => s.code === 'T4').forEach(s => TAX_T4_DED_BOXES.forEach(b => {
     const v = parseFloat(s[b.key]);
     if (v > 0) out.push({ id: 't4:' + s.id + ':' + b.key, fromSlip: s.id, cat: b.cat, desc: b.desc, sub: 'From T4' + (s.issuer ? ' \u00b7 ' + s.issuer : '') + ' (box ' + b.box + ')', amount: v });
@@ -12451,8 +12456,8 @@ function _taxHHSetting(yr) {
 function taxHouseholdPlan(yr) {
   const people = taxData.people;
   if (people.length < 2) return null;
-  const asEntered = people.map(p => taxEstimate(p, yr));
-  const err = asEntered.find(e => e.error);
+  const first = people.map(p => taxEstimate(p, yr));
+  const err = first.find(e => e.error);
   if (err) return { error: err.error };
   const pools = {}, entered = {};
   _TAX_POOLS.concat([{ key: 'childCare', cat: 'Child care' }, _TAX_POOL_FITNESS]).forEach(pl => {
@@ -12485,6 +12490,8 @@ function taxHouseholdPlan(yr) {
   };
   const medIdx = pick('medicalOn', best.m), donIdx = pick('donationsOn', best.d);
   const ests = evalPlan(medIdx, donIdx);
+  // Baseline: medical, donations and fitness as entered, child care on the lower-income spouse (the rule)
+  const asEntered = people.map((p, i) => taxEstimate(p, yr, { childCare: i === careIdx ? pools.childCare : 0 }));
   const enteredTotal = total(asEntered);
   return {
     people, ests, asEntered, pools, entered,
@@ -12578,7 +12585,7 @@ function renderTaxHousehold(yr) {
       const floor = Math.min(e.taxable * 0.03, taxTables(yr).federal.medicalMax);
       recs.push('Claim all ' + fmtCents(amt) + ' of medical expenses on <b>' + who(i) + '</b>\u2019s return' + (onOne ? '' : ' (move the receipts there in your tax software)') +
         '. Only the part above ' + fmtCents(floor) + ' (3% of ' + who(i) + '\u2019s net income) counts' + (amt <= floor ? ', so this year it doesn\u2019t reduce tax. Keep the receipts anyway: any 12-month period ending in the year can be used.' : '.'));
-    } else {
+    } else if (amt > 200 && !onOne) {
       recs.push('Claim all ' + fmtCents(amt) + ' of donations on <b>' + who(i) + '</b>\u2019s return. Putting them together means more of them get the higher credit above the first $200.');
     }
   });
