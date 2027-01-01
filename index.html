@@ -488,6 +488,17 @@
   .tax-kv { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:0.88em; }
   .tax-kv b { font-family:var(--font-mono); font-weight:500; white-space:nowrap; }
   .tax-inline-input { width:120px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:var(--font-mono); padding:6px 8px; text-align:right; }
+  .tax-hh-wrap { overflow-x:auto; border-top:1px solid var(--border); }
+  .tax-hh { width:100%; border-collapse:collapse; font-size:0.86em; }
+  .tax-hh th, .tax-hh td { padding:9px 14px; text-align:right; border-bottom:1px solid var(--border); white-space:nowrap; font-family:var(--font-mono); }
+  .tax-hh th { font-size:0.82em; color:var(--muted); font-weight:500; background:var(--surface2); }
+  .tax-hh td:first-child, .tax-hh th:first-child { text-align:left; font-family:var(--font-sans); white-space:normal; }
+  .tax-hh tr.t td { font-weight:600; background:var(--surface2); }
+  .tax-recs { display:flex; flex-direction:column; border-top:1px solid var(--border); }
+  .tax-rec { padding:12px 20px 12px 38px; border-bottom:1px solid var(--border); font-size:0.88em; line-height:1.55; position:relative; }
+  .tax-rec::before { content:'\2192'; position:absolute; left:18px; color:var(--income-green); }
+  .tax-rec b { font-weight:600; }
+  @media (max-width:520px) { .tax-hh th, .tax-hh td { padding:8px 8px; } .tax-hh { font-size:0.76em; } }
   .tax-est-head { padding:16px 20px 10px; border-top:1px solid var(--border); }
   .tax-est-label { font-family:var(--font-mono); font-size:0.72em; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
   .tax-est-value { font-family:var(--font-serif); font-size:clamp(1.8em,6vw,2.4em); letter-spacing:-.02em; margin:2px 0 4px; }
@@ -11797,19 +11808,24 @@ function renderTaxPage() {
       '<button class="btn-primary" onclick="openTaxPersonModal()">+ Add a person</button></div>';
     return;
   }
-  if (!_taxPerson()) taxPersonId = taxData.people[0].id;
-  const person = _taxPerson(), yr = taxYear;
-  const yd = _taxYD(yr, person.id) || _taxEmptyYD();
-
-  // ── Tabs + year
-  let html = '<div class="tax-top">' +
-    '<div class="tax-tabs">' + taxData.people.map(p =>
-      '<button class="tax-tab' + (p.id === person.id ? ' active' : '') + '" onclick="taxSelectPerson(\'' + p.id + '\')">' + escHtml(p.name) + '</button>').join('') +
+  const multi = taxData.people.length > 1;
+  if (taxPersonId === '__hh' && !multi) taxPersonId = null;
+  if (taxPersonId !== '__hh' && !_taxPerson()) taxPersonId = multi ? '__hh' : taxData.people[0].id;
+  const yr = taxYear;
+  const tabsHTML = '<div class="tax-top">' +
+    '<div class="tax-tabs">' + (multi ? '<button class="tax-tab' + (taxPersonId === '__hh' ? ' active' : '') + '" onclick="taxSelectPerson(\'__hh\')">Household</button>' : '') +
+      taxData.people.map(p =>
+      '<button class="tax-tab' + (p.id === taxPersonId ? ' active' : '') + '" onclick="taxSelectPerson(\'' + p.id + '\')">' + escHtml(p.name) + '</button>').join('') +
       '<button class="tax-tab tax-tab-add" onclick="openTaxPersonModal()" title="Add a person">+</button></div>' +
     '<div class="yc-yearnav"><button onclick="taxShiftYear(-1)" aria-label="Previous year">&lsaquo;</button>' +
       '<span style="font-family:var(--font-mono);min-width:3em;text-align:center">' + yr + '</span>' +
       '<button onclick="taxShiftYear(1)" aria-label="Next year">&rsaquo;</button></div>' +
   '</div>';
+  if (taxPersonId === '__hh') { el.innerHTML = tabsHTML + renderTaxHousehold(yr); return; }
+  const person = _taxPerson();
+  const yd = _taxYD(yr, person.id) || _taxEmptyYD();
+
+  let html = tabsHTML;
 
   // ── Overview
   const slipsDone = yd.slips.filter(s => s.status !== 'expected').length;
@@ -12191,7 +12207,8 @@ function _taxSummaryHTML(person, yr) {
     Object.keys(ec).sort().forEach(c => { h += row('&nbsp;&nbsp;' + escHtml(c), '\u2212' + fmtCents(ec[c])); });
     h += row('<b>Net profit</b>', '<b>' + fmtCents(inc - exp) + '</b>') + '</table>';
   }
-  const est = taxEstimate(person, yr);
+  const est = taxEstimateFor(person, yr);
+  if (!est.error && est.notes) est.notes.filter(n => /household/i.test(n)).forEach(n => { h += '<p style="font-size:0.85em;margin:6px 0">\u2192 ' + escHtml(n.replace(' See Household.', '')) + '</p>'; });
   if (!est.error) h += '<h4>Estimate</h4><table>' + row(est.result >= 0 ? 'Estimated refund' : 'Estimated balance owing', fmtCents(Math.abs(est.result))) +
     row('Estimate only — your tax software gives the exact amount', '', true) + '</table>';
   return h;
@@ -12256,7 +12273,8 @@ function _taxBracketTax(income, brackets) {
 const _num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
 
 // Estimate one person's refund (+) or balance owing (−) for a tax year.
-function taxEstimate(person, yr) {
+function taxEstimate(person, yr, ov) {
+  ov = ov || {};
   const T = taxTables(yr);
   if (!_taxTablesRemote) return { error: 'Tax figures haven\u2019t loaded. Check that tax-tables.json is uploaded next to the app, then reopen it.' };
   if (!T) return { error: 'Tax figures for ' + yr + ' aren\u2019t available yet.' };
@@ -12311,15 +12329,15 @@ function taxEstimate(person, yr) {
   // ── Deductions
   const rr = taxRrspForReturn(person, yr);
   const rrspLimit = yd.rrspLimit !== undefined ? _num(yd.rrspLimit) : null;
-  const rrspDed = rrspLimit !== null ? Math.min(rr.total, rrspLimit) : rr.total;
+  const rrspDed = (rrspLimit !== null ? Math.min(rr.total, rrspLimit) : rr.total) + (ov.rrspExtra || 0);
   if (rrspLimit !== null && rr.total > rrspLimit) notes.push('RRSP is capped at your deduction limit.');
   const dedAll = taxDedEntries(yd);
   const dedCat = c => _taxSum(dedAll.filter(x => x.cat === c));
-  const childCare = dedCat('Child care');
+  const childCare = ov.childCare !== undefined ? ov.childCare : dedCat('Child care');
   const unionDues = dedCat('Union / professional dues');
   const rpp = dedCat('Pension plan (RPP)');
   const moving = dedCat('Moving expenses');
-  if (childCare) notes.push('Child care is normally claimed by the lower-income spouse, and limits apply.');
+  if (childCare && ov.childCare === undefined && taxData.people.length < 2) notes.push('Child care is normally claimed by the lower-income spouse, and limits apply.');
   const cppDed = cppE * enhancedShare + cpp2E + seCpp / 2 + (seCpp / 2) * enhancedShare + seCpp2;
   const deductions = rrspDed + rpp + childCare + unionDues + moving + cppDed;
 
@@ -12332,8 +12350,8 @@ function taxEstimate(person, yr) {
   if (netIncome > F.bpaPhaseStart) bpa = F.bpaMax - (F.bpaMax - F.bpaMin) * Math.min(1, (netIncome - F.bpaPhaseStart) / (F.bpaPhaseEnd - F.bpaPhaseStart));
   const cppCredit = cppE * (1 - enhancedShare) + (seCpp / 2) * (1 - enhancedShare);
   const tuition = dedCat('Tuition') + _taxSum(slips.filter(s => s.code === 'T2202'), s => _num(s.amount));
-  const medical = dedCat('Medical expenses');
-  const donations = dedCat('Donations');
+  const medical = ov.medical !== undefined ? ov.medical : dedCat('Medical expenses');
+  const donations = ov.donations !== undefined ? ov.donations : dedCat('Donations');
   const medFed = Math.max(0, medical - Math.min(netIncome * 0.03, F.medicalMax));
   const medProv = Math.max(0, medical - Math.min(netIncome * 0.03, prov.medicalMax));
   const donCredit = (d, lo, hi) => Math.min(d, 200) * lo + Math.max(0, d - 200) * hi;
@@ -12356,8 +12374,24 @@ function taxEstimate(person, yr) {
   };
 }
 
+// A person's estimate, with pooled claims placed where the household plan puts them
+function taxEstimateFor(person, yr) {
+  const plan = taxData.people.length > 1 ? taxHouseholdPlan(yr) : null;
+  if (!plan || plan.error) return taxEstimate(person, yr);
+  const i = plan.people.indexOf(person);
+  const e = Object.assign({}, plan.ests[i]);
+  e.notes = (e.notes || []).slice();
+  [['medical', 'Medical expenses', 'are'], ['donations', 'Donations', 'are'], ['childCare', 'Child care', 'is']].forEach(([k, l, verb]) => {
+    const amt = plan.pools[k];
+    if (!amt) return;
+    const mine = plan.entered[k][i];
+    if (plan.idx[k] === i && amt > mine + 0.005) e.notes.unshift('Includes the household\u2019s ' + l.toLowerCase() + ' (' + fmtCents(amt) + '), claimed on this return. See Household.');
+    else if (plan.idx[k] !== i && mine > 0) e.notes.unshift(l + ' entered here (' + fmtCents(mine) + ') ' + verb + ' claimed on ' + plan.people[plan.idx[k]].name + '\u2019s return. See Household.');
+  });
+  return e;
+}
 function taxEstimateHTML(person, yr) {
-  const e = taxEstimate(person, yr);
+  const e = taxEstimateFor(person, yr);
   if (e.error) return '<div class="tax-empty">' + e.error + '</div>';
   const refund = e.result >= 0;
   const kv = (a, b, strong) => '<div class="tax-kv"' + (strong ? ' style="border-top:1px solid var(--border);padding-top:8px"' : '') + '><span>' + a + '</span><b>' + b + '</b></div>';
@@ -12382,6 +12416,174 @@ function taxEstimateHTML(person, yr) {
       (e.notes.length ? e.notes.map(n => '\u2022 ' + escHtml(n)).join('<br>') + '<br>' : '') +
       'Estimate only, using ' + yr + ' federal + ' + e.province + ' rates \u2014 not tax advice. Your tax software gives the exact amount.' +
     '</div>';
+}
+
+
+// ─── HOUSEHOLD TAX VIEW ──────────────────────────────────────────
+// With two or more people, some claims can go on either return. This works out
+// where each pooled claim gives the household the most back:
+//   • Medical expenses and donations: any one person may claim the household's total
+//   • Child care: must be claimed by the person with the lower net income
+// taxData.household[yr] = { medicalOn: 'auto' | personId, donationsOn: 'auto' | personId }
+const _TAX_POOLS = [
+  { key: 'medical',   cat: 'Medical expenses', label: 'Medical expenses', setting: 'medicalOn' },
+  { key: 'donations', cat: 'Donations',        label: 'Donations',        setting: 'donationsOn' },
+];
+function _taxCatTotal(pid, yr, cat) {
+  const yd = _taxYD(yr, pid) || _taxEmptyYD();
+  return _taxSum(taxDedEntries(yd).filter(x => x.cat === cat));
+}
+function _taxHHSetting(yr) {
+  if (!taxData.household) taxData.household = {};
+  return taxData.household[String(yr)] || {};
+}
+
+// Returns null for a one-person household.
+function taxHouseholdPlan(yr) {
+  const people = taxData.people;
+  if (people.length < 2) return null;
+  const asEntered = people.map(p => taxEstimate(p, yr));
+  const err = asEntered.find(e => e.error);
+  if (err) return { error: err.error };
+  const pools = {}, entered = {};
+  _TAX_POOLS.concat([{ key: 'childCare', cat: 'Child care' }]).forEach(pl => {
+    entered[pl.key] = people.map(p => _taxCatTotal(p.id, yr, pl.cat));
+    pools[pl.key] = entered[pl.key].reduce((a, b) => a + b, 0);
+  });
+  // Child care goes to the lower net income (measured without any child care)
+  const noCare = people.map(p => taxEstimate(p, yr, { childCare: 0 }));
+  let careIdx = 0;
+  noCare.forEach((e, i) => { if (e.taxable < noCare[careIdx].taxable) careIdx = i; });
+  const setting = _taxHHSetting(yr);
+  const evalPlan = (medIdx, donIdx) => people.map((p, i) => taxEstimate(p, yr, {
+    medical: i === medIdx ? pools.medical : 0,
+    donations: i === donIdx ? pools.donations : 0,
+    childCare: i === careIdx ? pools.childCare : 0,
+  }));
+  const total = ests => ests.reduce((s, e) => s + e.result, 0);
+  // Best placement for each pool (tries every combination)
+  let best = null;
+  for (let m = 0; m < people.length; m++) for (let d = 0; d < people.length; d++) {
+    const ests = evalPlan(m, d), t = total(ests);
+    if (!best || t > best.t + 0.005) best = { m, d, t };
+  }
+  const pick = (key, bestIdx) => {
+    const v = setting[key];
+    const i = v && v !== 'auto' ? people.findIndex(p => p.id === v) : -1;
+    return i >= 0 ? i : bestIdx;
+  };
+  const medIdx = pick('medicalOn', best.m), donIdx = pick('donationsOn', best.d);
+  const ests = evalPlan(medIdx, donIdx);
+  const enteredTotal = total(asEntered);
+  return {
+    people, ests, asEntered, pools, entered,
+    idx: { medical: medIdx, donations: donIdx, childCare: careIdx },
+    best: { medical: best.m, donations: best.d }, bestTotal: best.t,
+    total: total(ests), enteredTotal,
+  };
+}
+
+// About how much tax a $1,000 RRSP contribution would save this person
+function _taxRrspSaving(person, yr, plan) {
+  const i = plan.people.indexOf(person);
+  const ov = { medical: i === plan.idx.medical ? plan.pools.medical : 0, donations: i === plan.idx.donations ? plan.pools.donations : 0, childCare: i === plan.idx.childCare ? plan.pools.childCare : 0 };
+  const a = taxEstimate(person, yr, ov), b = taxEstimate(person, yr, Object.assign({ rrspExtra: 1000 }, ov));
+  return b.result - a.result;
+}
+
+function taxSetHHPool(key, v) {
+  pushUndo();
+  if (!taxData.household) taxData.household = {};
+  const y = String(taxYear);
+  taxData.household[y] = Object.assign({}, taxData.household[y] || {}, { [key]: v });
+  _taxChanged();
+}
+
+function renderTaxHousehold(yr) {
+  const plan = taxHouseholdPlan(yr);
+  if (!plan) return '';
+  if (plan.error) return '<div class="stat-card tax-empty" style="margin-top:4px">' + plan.error + '</div>';
+  const P = plan.people, money = v => fmtCents(Math.abs(v));
+  const res = v => '<span style="color:' + (v >= 0 ? 'var(--income-green)' : 'var(--expense-red)') + '">' + (v >= 0 ? '' : '\u2212') + money(v) + '</span>';
+  const card = (label, value, sub) => '<div class="stat-card"><div class="label">' + label + '</div><div class="value" style="font-size:clamp(1.2em,3.5vw,1.6em)">' + value + '</div>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>';
+  let h = '<div class="tax-overview">' +
+    card('Household ' + yr, res(plan.total), plan.total >= 0 ? 'estimated refund, all returns together' : 'estimated balance owing, all returns together') +
+    P.map((p, i) => card(escHtml(p.name), res(plan.ests[i].result), plan.ests[i].result >= 0 ? 'refund' : 'owing')).join('') +
+    '</div>';
+
+  // Side-by-side numbers
+  const row = (label, f, strong) => '<tr' + (strong ? ' class="t"' : '') + '><td>' + label + '</td>' + P.map((p, i) => '<td>' + f(plan.ests[i], i) + '</td>').join('') +
+    '<td>' + f(null, -1) + '</td></tr>';
+  const sum = k => plan.ests.reduce((s, e) => s + (e[k] || 0), 0);
+  h += '<div class="section tax-sec"><div class="section-header"><div class="section-title"><div class="section-dot" style="background:var(--accent2)"></div>Side by side</div></div>' +
+    '<div class="tax-hh-wrap"><table class="tax-hh"><thead><tr><th></th>' + P.map(p => '<th>' + escHtml(p.name) + '</th>').join('') + '<th>Household</th></tr></thead><tbody>' +
+    row('Total income', (e) => fmt(e ? e.totalIncome : sum('totalIncome'))) +
+    row('Deductions', (e) => fmt(e ? e.deductions : sum('deductions'))) +
+    row('Taxable income', (e) => fmt(e ? e.taxable : sum('taxable'))) +
+    row('Tax owed (after credits)', (e) => fmt(e ? e.fedTax + e.provTax + e.seCpp : sum('fedTax') + sum('provTax') + sum('seCpp'))) +
+    row('Tax already paid', (e) => fmt(e ? e.taxDeducted + e.overpaid : sum('taxDeducted') + sum('overpaid'))) +
+    row('Refund / owing', (e) => res(e ? e.result : plan.total), true) +
+    '</tbody></table></div></div>';
+
+  // Where to claim
+  const who = i => escHtml(P[i].name);
+  const setting = _taxHHSetting(yr);
+  h += '<div class="section tax-sec"><div class="section-header"><div class="section-title"><div class="section-dot" style="background:var(--debt-amber)"></div>Where to claim</div>' +
+    (plan.total - plan.enteredTotal > 0.5 ? '<div class="section-total" style="color:var(--income-green);font-size:0.85em">+' + fmt(plan.total - plan.enteredTotal) + ' vs. as entered</div>' : '') + '</div>';
+  _TAX_POOLS.forEach(pl => {
+    const amt = plan.pools[pl.key];
+    if (!amt) return;
+    const i = plan.idx[pl.key], bi = plan.best[pl.key];
+    const cur = setting[pl.setting] || 'auto';
+    h += '<div class="tax-row" style="flex-wrap:wrap"><div class="tax-row-main" style="cursor:default"><div class="tax-row-name">' + pl.label + ' \u00b7 ' + fmtCents(amt) + '</div>' +
+      '<div class="tax-row-sub">' + (plan.entered[pl.key].filter(v => v > 0).length > 1 ? 'entered on ' + P.filter((p, k) => plan.entered[pl.key][k] > 0).map(p => escHtml(p.name)).join(' and ') + ' \u00b7 ' : '') +
+        'claim it all on ' + who(i) + '\u2019s return' + (i === bi ? ' (best)' : '') + '</div></div>' +
+      '<select class="tax-select" style="width:auto;padding:6px 10px;font-size:0.85em" onchange="taxSetHHPool(\'' + pl.setting + '\', this.value)">' +
+        '<option value="auto"' + (cur === 'auto' ? ' selected' : '') + '>Best (' + who(bi) + ')</option>' +
+        P.map(p => '<option value="' + p.id + '"' + (cur === p.id ? ' selected' : '') + '>' + escHtml(p.name) + '</option>').join('') +
+      '</select></div>';
+  });
+  if (plan.pools.childCare) {
+    h += '<div class="tax-row"><div class="tax-row-main" style="cursor:default"><div class="tax-row-name">Child care \u00b7 ' + fmtCents(plan.pools.childCare) + '</div>' +
+      '<div class="tax-row-sub">must be claimed by the lower-income spouse: ' + who(plan.idx.childCare) + ' (limits apply)</div></div></div>';
+  }
+  if (!plan.pools.medical && !plan.pools.donations && !plan.pools.childCare) h += '<div class="tax-empty">Medical expenses, donations and child care will appear here once they\u2019re entered on anyone\u2019s tab.</div>';
+  h += '</div>';
+
+  // Recommendations
+  const recs = [];
+  _TAX_POOLS.forEach(pl => {
+    const amt = plan.pools[pl.key];
+    if (!amt) return;
+    const i = plan.idx[pl.key];
+    const onOne = plan.entered[pl.key].filter(v => v > 0).length === 1 && plan.entered[pl.key][i] > 0;
+    if (pl.key === 'medical') {
+      const e = plan.ests[i];
+      const floor = Math.min(e.taxable * 0.03, taxTables(yr).federal.medicalMax);
+      recs.push('Claim all ' + fmtCents(amt) + ' of medical expenses on <b>' + who(i) + '</b>\u2019s return' + (onOne ? '' : ' (move the receipts there in your tax software)') +
+        '. Only the part above ' + fmtCents(floor) + ' (3% of ' + who(i) + '\u2019s net income) counts' + (amt <= floor ? ', so this year it doesn\u2019t reduce tax. Keep the receipts anyway: any 12-month period ending in the year can be used.' : '.'));
+    } else {
+      recs.push('Claim all ' + fmtCents(amt) + ' of donations on <b>' + who(i) + '</b>\u2019s return. Putting them together means more of them get the higher credit above the first $200.');
+    }
+  });
+  if (plan.pools.childCare) {
+    const onWrong = plan.entered.childCare.some((v, k) => v > 0 && k !== plan.idx.childCare);
+    recs.push('Child care (' + fmtCents(plan.pools.childCare) + ') goes on <b>' + who(plan.idx.childCare) + '</b>\u2019s return' + (onWrong ? ' (it\u2019s entered on the other tab, so the estimate moves it)' : '') + '.');
+  }
+  P.forEach((p, i) => {
+    const yd = _taxYD(yr, p.id) || _taxEmptyYD();
+    if (yd.rrspLimit === undefined) return;
+    const room = _num(yd.rrspLimit) - taxRrspForReturn(p, yr).total;
+    if (room < 100) return;
+    const save = _taxRrspSaving(p, yr, plan);
+    if (save > 1) recs.push('<b>' + escHtml(p.name) + '</b> has ' + fmtCents(room) + ' of RRSP room left. Each $1,000 contributed by ' + MONTHS[rrspDeadline(yr + 1).getMonth()] + ' ' + rrspDeadline(yr + 1).getDate() + ', ' + (yr + 1) + ' would add about ' + fmtCents(save) + ' to the refund.');
+  });
+  if (plan.ests.some(e => e.result < -100) && plan.ests.some(e => e.result > 100))
+    recs.push('One return shows a refund and the other a balance owing. CRA doesn\u2019t offset them, so the balance is still due by ' + MONTHS[_taxDue(yr + 1, 3, 30).getMonth()] + ' ' + _taxDue(yr + 1, 3, 30).getDate() + ' even if the refund comes later.');
+  h += '<div class="section tax-sec"><div class="section-header"><div class="section-title"><div class="section-dot" style="background:var(--income-green)"></div>Recommendations</div></div>' +
+    (recs.length ? '<div class="tax-recs">' + recs.map(r => '<div class="tax-rec">' + r + '</div>').join('') + '</div>' : '<div class="tax-empty">Nothing to move around yet. Recommendations appear as slips and receipts are added.</div>') +
+    '<div class="tax-rrsp-src" style="padding:0 20px 14px">Estimates only, using ' + yr + ' rates \u2014 not tax advice. Your tax software has the final say, and most can optimize these claims for couples who file together.</div></div>';
+  return h;
 }
 
 
