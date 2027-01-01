@@ -73,7 +73,12 @@
         "bpa": 13094,
         "medicalMax": 2437,
         "donationLow": 0.087,
-        "donationHigh": 0.218
+        "donationHigh": 0.218,
+        "childCareCredit": true,
+        "physicalActivity": {
+          "rate": 0.174,
+          "familyMax": 2000
+        }
       }
     },
     "cpp": {

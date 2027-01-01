@@ -11722,7 +11722,8 @@ const TAX_SLIP_PRESETS = [
   { code: 'T5007', label: 'T5007 \u2013 Benefits' },
   { code: 'OTHER', label: 'Other slip' },
 ];
-const TAX_DEDUCTION_CATS = ['Medical expenses', 'Child care', 'Donations', 'Union / professional dues', 'Pension plan (RPP)', 'Tuition', 'Moving expenses'];
+const TAX_DEDUCTION_CATS = ['Medical expenses', 'Child care', 'Donations', 'Union / professional dues', 'Pension plan (RPP)', 'Tuition', 'Moving expenses', 'Physical activity (sports & fitness)'];
+const TAX_CAT_FITNESS = 'Physical activity (sports & fitness)';
 // T4 boxes that are claimed as deductions or credits: they show (and count) in Deductions & credits
 const TAX_T4_DED_BOXES = [
   { key: 'rpp',      box: '20', cat: 'Pension plan (RPP)',         desc: 'Pension plan contributions' },
@@ -12360,16 +12361,21 @@ function taxEstimate(person, yr, ov) {
 
   const fedCredits = (bpa + cppCredit + eiE + Math.min(F.canadaEmployment, employment) + tuition + medFed) * F.creditRate
     + donCredit(donations, F.donationLow, F.donationHigh);
-  const provCredits = (prov.bpa + cppCredit + eiE + tuition + medProv) * prov.creditRate
+  const provChildCare = prov.childCareCredit ? childCare : 0;      // e.g. NL Child Care Amount
+  const fitness = ov.fitness !== undefined ? ov.fitness : dedCat(TAX_CAT_FITNESS);
+  const pa = prov.physicalActivity;
+  const fitnessCredit = pa ? Math.min(fitness, pa.familyMax) * pa.rate : 0;   // refundable
+  if (fitness && !pa) notes.push('Sports & fitness fees have no credit in ' + pc + ' in this estimate.');
+  const provCredits = (prov.bpa + cppCredit + eiE + tuition + medProv + provChildCare) * prov.creditRate
     + donCredit(donations, prov.donationLow, prov.donationHigh);
   const fedTax = Math.max(0, _taxBracketTax(taxable, F.brackets) - fedCredits);
   const provTax = Math.max(0, _taxBracketTax(taxable, prov.brackets) - provCredits);
 
   const owed = fedTax + provTax + seCpp + seCpp2;
-  const paid = taxDeducted + cppOver + eiOver;
+  const paid = taxDeducted + cppOver + eiOver + fitnessCredit;
   return {
     result: paid - owed,
-    totalIncome, deductions, taxable, fedTax, provTax, seCpp: seCpp + seCpp2, taxDeducted, overpaid: cppOver + eiOver,
+    totalIncome, deductions, taxable, fedTax, provTax, seCpp: seCpp + seCpp2, taxDeducted, overpaid: cppOver + eiOver, fitnessCredit,
     rrspDed, notes, province: person.province || 'NL',
   };
 }
@@ -12381,7 +12387,7 @@ function taxEstimateFor(person, yr) {
   const i = plan.people.indexOf(person);
   const e = Object.assign({}, plan.ests[i]);
   e.notes = (e.notes || []).slice();
-  [['medical', 'Medical expenses', 'are'], ['donations', 'Donations', 'are'], ['childCare', 'Child care', 'is']].forEach(([k, l, verb]) => {
+  [['medical', 'Medical expenses', 'are'], ['donations', 'Donations', 'are'], ['childCare', 'Child care', 'is'], ['fitness', 'Sports & fitness fees', 'are']].forEach(([k, l, verb]) => {
     const amt = plan.pools[k];
     if (!amt) return;
     const mine = plan.entered[k][i];
@@ -12410,6 +12416,7 @@ function taxEstimateHTML(person, yr) {
       kv('Total owed', fmtCents(e.fedTax + e.provTax + e.seCpp), true) +
       kv('Tax already deducted (slips)', '\u2212' + fmtCents(e.taxDeducted)) +
       (e.overpaid ? kv('CPP/EI overpaid', '\u2212' + fmtCents(e.overpaid)) : '') +
+      (e.fitnessCredit ? kv('Physical activity credit (refundable)', '\u2212' + fmtCents(e.fitnessCredit)) : '') +
       kv(refund ? 'Refund' : 'Balance owing', '<span style="color:' + (refund ? 'var(--income-green)' : 'var(--expense-red)') + '">' + fmtCents(Math.abs(e.result)) + '</span>', true) +
     '</div>' +
     '<div class="tax-rrsp-src" style="padding:0 20px 14px">' +
@@ -12429,6 +12436,8 @@ const _TAX_POOLS = [
   { key: 'medical',   cat: 'Medical expenses', label: 'Medical expenses', setting: 'medicalOn' },
   { key: 'donations', cat: 'Donations',        label: 'Donations',        setting: 'donationsOn' },
 ];
+// Sports & fitness fees: one family limit, so the household total goes on one return
+const _TAX_POOL_FITNESS = { key: 'fitness', cat: TAX_CAT_FITNESS };
 function _taxCatTotal(pid, yr, cat) {
   const yd = _taxYD(yr, pid) || _taxEmptyYD();
   return _taxSum(taxDedEntries(yd).filter(x => x.cat === cat));
@@ -12446,7 +12455,7 @@ function taxHouseholdPlan(yr) {
   const err = asEntered.find(e => e.error);
   if (err) return { error: err.error };
   const pools = {}, entered = {};
-  _TAX_POOLS.concat([{ key: 'childCare', cat: 'Child care' }]).forEach(pl => {
+  _TAX_POOLS.concat([{ key: 'childCare', cat: 'Child care' }, _TAX_POOL_FITNESS]).forEach(pl => {
     entered[pl.key] = people.map(p => _taxCatTotal(p.id, yr, pl.cat));
     pools[pl.key] = entered[pl.key].reduce((a, b) => a + b, 0);
   });
@@ -12455,10 +12464,12 @@ function taxHouseholdPlan(yr) {
   let careIdx = 0;
   noCare.forEach((e, i) => { if (e.taxable < noCare[careIdx].taxable) careIdx = i; });
   const setting = _taxHHSetting(yr);
+  const fitIdx = Math.max(0, entered.fitness.indexOf(Math.max(...entered.fitness)));
   const evalPlan = (medIdx, donIdx) => people.map((p, i) => taxEstimate(p, yr, {
     medical: i === medIdx ? pools.medical : 0,
     donations: i === donIdx ? pools.donations : 0,
     childCare: i === careIdx ? pools.childCare : 0,
+    fitness: i === fitIdx ? pools.fitness : 0,
   }));
   const total = ests => ests.reduce((s, e) => s + e.result, 0);
   // Best placement for each pool (tries every combination)
@@ -12477,7 +12488,7 @@ function taxHouseholdPlan(yr) {
   const enteredTotal = total(asEntered);
   return {
     people, ests, asEntered, pools, entered,
-    idx: { medical: medIdx, donations: donIdx, childCare: careIdx },
+    idx: { medical: medIdx, donations: donIdx, childCare: careIdx, fitness: fitIdx },
     best: { medical: best.m, donations: best.d }, bestTotal: best.t,
     total: total(ests), enteredTotal,
   };
@@ -12486,7 +12497,7 @@ function taxHouseholdPlan(yr) {
 // About how much tax a $1,000 RRSP contribution would save this person
 function _taxRrspSaving(person, yr, plan) {
   const i = plan.people.indexOf(person);
-  const ov = { medical: i === plan.idx.medical ? plan.pools.medical : 0, donations: i === plan.idx.donations ? plan.pools.donations : 0, childCare: i === plan.idx.childCare ? plan.pools.childCare : 0 };
+  const ov = { medical: i === plan.idx.medical ? plan.pools.medical : 0, donations: i === plan.idx.donations ? plan.pools.donations : 0, childCare: i === plan.idx.childCare ? plan.pools.childCare : 0, fitness: i === plan.idx.fitness ? plan.pools.fitness : 0 };
   const a = taxEstimate(person, yr, ov), b = taxEstimate(person, yr, Object.assign({ rrspExtra: 1000 }, ov));
   return b.result - a.result;
 }
@@ -12543,6 +12554,11 @@ function renderTaxHousehold(yr) {
         P.map(p => '<option value="' + p.id + '"' + (cur === p.id ? ' selected' : '') + '>' + escHtml(p.name) + '</option>').join('') +
       '</select></div>';
   });
+  if (plan.pools.fitness) {
+    const e = plan.ests[plan.idx.fitness];
+    h += '<div class="tax-row"><div class="tax-row-main" style="cursor:default"><div class="tax-row-name">Sports &amp; fitness fees \u00b7 ' + fmtCents(plan.pools.fitness) + '</div>' +
+      '<div class="tax-row-sub">one family limit, so claim it all on one return: ' + who(plan.idx.fitness) + (e.fitnessCredit ? ' \u00b7 credit ' + fmtCents(e.fitnessCredit) : '') + '</div></div></div>';
+  }
   if (plan.pools.childCare) {
     h += '<div class="tax-row"><div class="tax-row-main" style="cursor:default"><div class="tax-row-name">Child care \u00b7 ' + fmtCents(plan.pools.childCare) + '</div>' +
       '<div class="tax-row-sub">must be claimed by the lower-income spouse: ' + who(plan.idx.childCare) + ' (limits apply)</div></div></div>';
